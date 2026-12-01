@@ -462,7 +462,7 @@ func _update_lights(delta: float) -> void:
 
 func _layer_key(l: Dictionary) -> String:
 	if not l.has("_key"):
-		l["_key"] = "%s|%s|%s|%s|%s" % [l.get("tex", ""), l.get("add", true), l.get("tiles", [1, 1]), l.get("uv_scale", [1, 1]), l.get("uv_offset", [0, 0])]
+		l["_key"] = "%s|%s|%s|%s|%s|%s" % [l.get("tex", ""), l.get("add", true), l.get("tiles", [1, 1]), l.get("uv_scale", [1, 1]), l.get("uv_offset", [0, 0]), l.get("mode", "") == "flat"]
 	return l._key
 
 
@@ -482,7 +482,9 @@ func _batch(key: String, d: Dictionary) -> Dictionary:
 		_textures[tex_path] = load(tex_path) if ResourceLoader.exists(tex_path) else null
 	mat.set_shader_parameter("tex", _textures[tex_path])
 	# Flach am Boden (Nova, Lichtschein): keine weichen Kanten, sonst blendet der Boden sie ganz aus
-	if bool(d.get("flat", false)) or str(d.get("kind", "")) == "nova":
+	# Gilt auch für liegende Treffer-Ebenen (mode "flat", z. B. Frostring, Bodenstaub): sie liegen nur 0,05 CELL
+	# über dem Boden, die weiche Kante (0,15) blendete sie dort fast vollständig aus.
+	if bool(d.get("flat", false)) or str(d.get("kind", "")) == "nova" or str(d.get("mode", "")) == "flat":
 		mat.set_shader_parameter("soft", 0.0)
 	# Lichtschein am Boden ohne glühenden Kern (sonst ein weißer Fleck unter jedem Treffer)
 	if str(d.get("tex", "")) == GLOW_KEY:

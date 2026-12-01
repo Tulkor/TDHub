@@ -1,9 +1,14 @@
 extends RefCounted
 ## Gemeinsame Mesh-Batches für prozedurale Geschosse; keine Knoten pro Schuss.
 ## Alle Maße relativ zu CELL. Höchstens 12 Segmente/Partikel, Niedrig halbiert Spuren.
+## Feste Körper (Stein, Kugel, Pfeil) sind beleuchtet und so groß, dass sie in der Spielansicht lesbar bleiben;
+## leuchtende Effekte (Blitz, Frost, Gift, Spuren) bleiben unbeleuchtet.
 
 const CELL := Board3D.CELL
 const WATER := preload("res://assets/shaders/fx_water_jet.gdshader")
+## Größe fester Geschosse gegenüber dem ersten A2-Stand (Review: in Spielansicht nur 2–3 px).
+const SOLID_SCALE := 1.8
+const SOLID := ["stone_arc", "cannonball", "shaft", "tip"]
 var batches := {}
 var host: Node3D
 
@@ -52,14 +57,15 @@ func draw(s: Dictionary, camera: Basis) -> void:
 			previous = next
 		return
 	if kind == "arrow":
-		_rod("shaft", pos - dir * CELL * 0.24, pos + dir * CELL * 0.13, CELL * 0.018, Color("b99661"))
-		_push("tip", Transform3D(_along(dir) * Basis.from_scale(Vector3(0.075, 0.15, 0.075) * CELL), pos + dir * CELL * 0.2), Color("d4dce3"))
+		var k := SOLID_SCALE
+		_rod("shaft", pos - dir * CELL * 0.24 * k, pos + dir * CELL * 0.13 * k, CELL * 0.03 * k, Color("c9a46a"))
+		_push("tip", Transform3D(_along(dir) * Basis.from_scale(Vector3(0.075, 0.15, 0.075) * CELL * k), pos + dir * CELL * 0.2 * k), Color("e4ecf2"))
 		return
-	var color := Color("777b83")
-	var size := Vector3(0.19, 0.15, 0.16) * CELL
+	var color := Color("8a8e96")
+	var size := Vector3(0.19, 0.15, 0.16) * CELL * SOLID_SCALE
 	if kind == "cannonball":
-		color = Color("292e38")
-		size = Vector3.ONE * CELL * 0.19
+		color = Color("3d4452")
+		size = Vector3.ONE * CELL * 0.19 * SOLID_SCALE
 	elif kind == "frost_bolt":
 		color = Color("a1edff")
 		size = Vector3(0.11, 0.32, 0.11) * CELL
@@ -81,7 +87,7 @@ func draw(s: Dictionary, camera: Basis) -> void:
 			p.y -= lag * CELL
 		if kind == "cannonball":
 			p = from + Vector3(sin(i * 4.0), float(i) * 0.3 + t, cos(i * 4.0)) * CELL * 0.12
-		var radius := CELL * (0.035 if kind == "frost_bolt" else 0.07)
+		var radius := CELL * (0.035 if kind == "frost_bolt" else 0.11 if kind in ["stone_arc", "cannonball"] else 0.07)
 		_push("trail", Transform3D(Basis().scaled(Vector3.ONE * radius), p), c)
 
 
@@ -122,14 +128,25 @@ func _create_batch(key: String) -> void:
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.5
 		sphere.height = 1.0
-		sphere.radial_segments = 6
-		sphere.rings = 3
+		# beleuchtete Körper brauchen etwas mehr Rundung, sonst zeigen die Flächen harte Kanten
+		sphere.radial_segments = 10 if key in SOLID else 6
+		sphere.rings = 5 if key in SOLID else 3
 		mesh = sphere
 	var node := MultiMeshInstance3D.new()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if key == "water_jet":
 		var mat := ShaderMaterial.new()
 		mat.shader = WATER
+		node.material_override = mat
+	elif key in SOLID:
+		# Beleuchtet und deckend: Sonne und Treffer-Lichter formen den Körper, ein Randlicht hebt ihn vom Boden ab
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = 0.35 if key == "cannonball" else 0.6 if key == "tip" else 0.85
+		mat.metallic = 0.7 if key in ["cannonball", "tip"] else 0.0
+		mat.rim_enabled = true
+		mat.rim = 0.6
+		mat.rim_tint = 0.3
 		node.material_override = mat
 	else:
 		var mat := StandardMaterial3D.new()

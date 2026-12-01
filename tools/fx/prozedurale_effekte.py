@@ -13,6 +13,9 @@ SHOTS = [("stone_arc", .8, "projectile"), ("arrow", 0, "projectile"),
 HITS = [("frost_ring", "blue_ring", .9, True),
         ("acid_cloud", "green_poison", 1.3, False),
         ("stone_dust", "brown_dirt", .7, True)]
+# Review A2: Bodenstaub und Frostring waren in Spielansicht unsichtbar. Je Ebene Größen- und Helligkeitsfaktor.
+BOOST = {"frost_ring": [(1.4, 1.3), (1.0, 1.0)],
+         "stone_dust": [(1.5, 1.35), (1.6, 1.25)]}
 
 
 def main(argv=None):
@@ -37,6 +40,10 @@ def main(argv=None):
                          rate=0, life=[length * .8, length], light=False)
             if ground and i == 0:
                 layer.update(mode="flat", align="local")
+            if key in BOOST:
+                size_k, tint_k = BOOST[key][i]
+                layer["size"] = [round(v * size_k, 3) for v in layer["size"]]
+                layer["tint"] = [round(v * tint_k, 3) for v in layer["tint"][:3]] + layer["tint"][3:]
         hits["effects"][key] = effect
     if args.pruefen:
         if data != before:
