@@ -26,6 +26,13 @@ const BOTS := {
 const BESTE_STUFE := {"gemtd": "3"}
 ## Modi mit eigener Simulation (step), ohne Enemy-Gegner: keine Messung je Welle, keine Spielstände/Aufstiege.
 const OHNE_MESSUNG := ["survivors", "bollwerk"]
+## Zufallsquellen, die nicht am globalen seed() hängen: RandomNumberGenerator-Felder dieser Namen werden nach dem
+## _ready ihres Knotens aus dem Seed des Laufs gesetzt (ihr randomize() im _ready wäre sonst je Lauf anders).
+## Die Bots setzen game.rng danach noch einmal selbst. Liste der erfassten Quellen im Ergebnis unter „zufall“.
+const RNG_FELDER := ["rng", "_rng", "wave_rng", "roll_rng"]
+
+var lauf_seed := 1
+var zufall := {}
 
 
 func _ready() -> void:
@@ -35,7 +42,15 @@ func _ready() -> void:
 		if a.begins_with("--") and "=" in a:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1]
-	seed(int(args.seed))
+	if not BOTS.has(args.modus):
+		# sonst hängt der Prozess bis zum Zeitlimit von testlauf.sh
+		printerr("Unbekannter Modus %s, vorhanden: %s" % [args.modus, ", ".join(BOTS.keys())])
+		get_tree().quit(2)
+		return
+	lauf_seed = int(args.seed)
+	seed(lauf_seed)
+	get_tree().node_added.connect(_knoten_neu)
+	_youtd_global_rng()
 	Session.difficulty = 1
 	Session.score_mode = false
 	Session.rogue = false
@@ -86,6 +101,16 @@ func _ready() -> void:
 	res.schwierigkeit = SCHWIERIGKEITEN[bot.diff]
 	res.aufstieg = bot.aufstieg
 	res.tempo = float(args.tempo)
+	res.tickrate = Engine.physics_ticks_per_second
+	res.godot = Engine.get_version_info().string
+	if not res.has("karte") and Session.map_path != "":
+		res.karte = Session.map_path.get_file().get_basename()
+	for k in ["held", "rasse", "filiale", "map"]:
+		if args.has(k) and not res.has(k):
+			res[k] = args[k]
+	var quellen := zufall.keys()
+	quellen.sort()
+	res.zufall = quellen
 	if messung != null:
 		res.merge(messung.result())
 	res.echtzeit_s = (Time.get_ticks_msec() - t0) / 1000.0
@@ -95,6 +120,36 @@ func _ready() -> void:
 	# manche Modi hängen beim Beenden (Profil, Netz): spätestens nach 10 s hart beenden
 	await get_tree().create_timer(10.0, true, false, true).timeout
 	OS.kill(OS.get_process_id())
+
+
+## Neue Knoten mit eigener Zufallsquelle: nach ihrem _ready (dort steht meist randomize) fest seeden.
+func _knoten_neu(n: Node) -> void:
+	if n.get_script() == null:
+		return
+	for f in RNG_FELDER:
+		if n.get(f) is RandomNumberGenerator:
+			n.ready.connect(_seeden.bind(n), CONNECT_ONE_SHOT)
+			return
+
+
+func _seeden(n: Node) -> void:
+	if not is_instance_valid(n):
+		return
+	var pfad: String = n.get_script().resource_path
+	for f in RNG_FELDER:
+		var r = n.get(f)
+		if r is RandomNumberGenerator:
+			var name := "%s:%s" % [pfad.get_file().get_basename(), f]
+			r.seed = hash("%d|%s|%d" % [lauf_seed, name, zufall.get(name, 0)])
+			zufall[name] = int(zufall.get(name, 0)) + 1
+
+
+## YouTD hält zwei statische Zufallsquellen (YtGlobals); synced_rng setzt das Spiel je Welle, local_rng nie.
+func _youtd_global_rng() -> void:
+	var g = load("res://scripts/youtd/rt/yt_globals.gd")
+	if g != null:
+		g.local_rng.seed = hash("%d|yt_globals:local_rng" % lauf_seed)
+		zufall["yt_globals:local_rng"] = 1
 
 
 ## einfach|mittel|schwer oder 0|1|2 → 0..2 (Einträge im Startfenster des Modus, siehe bot_basis.diff_index).

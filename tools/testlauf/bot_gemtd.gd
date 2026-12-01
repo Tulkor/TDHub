@@ -53,7 +53,7 @@ func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 	for t in game.own_towers():
 		towers.append("%s:%d" % [t.tower_id, t.tier])
 	return {
-		"sieg": game.phase == game.Phase.VICTORY,
+		"beendet": game.phase >= game.Phase.GAME_OVER, "sieg": game.phase == game.Phase.VICTORY,
 		"welle": mini(game.wave_index + 1, game.waves.size()),
 		"wellen": game.waves.size(),
 		"leben_start": lives_start,

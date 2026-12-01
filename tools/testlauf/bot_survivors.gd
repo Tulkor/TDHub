@@ -47,7 +47,7 @@ func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 		if w != null:
 			weapons[str(w.id)] = int(w.level)
 	var count := int(g.cfg.waves.count)
-	return {"sieg": g.hp > 0.0 and g.state == "over", "welle": mini(g.wave, count), "wellen": count,
+	return {"beendet": g.state == "over", "sieg": g.hp > 0.0 and g.state == "over", "welle": mini(g.wave, count), "wellen": count,
 		"leben_start": g.max_hp(), "leben": g.hp, "verluste": leaks, "tower": weapons, "gold": int(g.gold),
 		"upgrades": g.upgrades.duplicate(), "kills": g.kills}
 

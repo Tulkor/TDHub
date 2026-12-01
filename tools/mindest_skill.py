@@ -61,11 +61,16 @@ def probe(a, modus, diff, asc, skill):
     if a["extra"]:
         cmd.append("--extra=" + a["extra"])
     subprocess.run(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    res = [json.loads(l) for l in open(aus) if l.strip()]
+    alle = [json.loads(l) for l in open(aus, encoding="utf-8") if l.strip()]
     os.remove(aus)
+    # Abbrüche (kein Ergebnis) nicht als verlorene Partie werten, sondern melden
+    res = [d for d in alle if d.get("ende") != "abbruch"]
+    for d in alle:
+        if d.get("ende") == "abbruch":
+            print("  ABBRUCH %s Seed %s (%s), Log %s" % (modus, d.get("seed"), d.get("grund"), d.get("log")), flush=True)
     # auch ins Sammelprotokoll, wie testlauf.sh ohne --aus
-    with open("/tmp/gemtd-testlauf/ergebnisse.jsonl", "a") as f:
-        for d in res:
+    with open("/tmp/gemtd-testlauf/ergebnisse.jsonl", "a", encoding="utf-8") as f:
+        for d in alle:
             f.write(json.dumps(d) + "\n")
     return res
 

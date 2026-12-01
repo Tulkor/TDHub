@@ -38,7 +38,7 @@ func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 	for x in g.shop.inv:
 		if x != null:
 			gear[str(x.id)] = int(gear.get(str(x.id), 0)) + 1
-	return {"sieg": g.lives > 0 and g.state == "over" and g.wave >= g.wave_count(), "welle": mini(g.wave, g.wave_count()),
+	return {"beendet": g.state != "play", "sieg": g.lives > 0 and g.state == "over" and g.wave >= g.wave_count(), "welle": mini(g.wave, g.wave_count()),
 		"wellen": g.wave_count(), "leben_start": lives_start, "leben": g.lives, "verluste": leaks, "tower": gear,
 		"gold": int(g.shop.gold), "held": held, "held_stufe": g.hero.level, "tode": g.hero.deaths}
 

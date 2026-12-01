@@ -2,7 +2,7 @@ extends Node
 ## Lauf: fest
 ## Modi: gemtd
 ## Balance-Check: kann ein einzelner Gem jeder Sorte Welle 1 halten?
-## Start: godot --headless --fixed-fps 60 --path . res://tests/balance_test.tscn -- [--tier=0] [--wave=1] [--gem=ruby]
+## Start: godot --headless --fixed-fps 60 --path . res://tests/balance_test.tscn -- [--seed=1] [--tier=0] [--wave=1] [--gem=ruby]
 ## Auf der klassischen Map steht der behaltene Gem direkt am Laufweg, einmal an der ersten Ecke
 ## (Checkpoint 1) und einmal mitten auf der ersten Geraden. Die übrigen vier Gems der Runde
 ## werden abseits des Wegs zu Steinen, es gibt also kein Labyrinth.
@@ -18,6 +18,13 @@ func _ready() -> void:
 	var tier := 0
 	var wave := 1
 	var gems := GEMS
+	# Zufall reproduzierbar: --seed=N, sonst ein zufälliger, der ausgegeben wird (zum Wiederholen)
+	var lauf_seed := randi()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			lauf_seed = int(arg.substr(7))
+	seed(lauf_seed)
+	print("SEED ", lauf_seed)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--tier="):
 			tier = int(arg.substr(7))

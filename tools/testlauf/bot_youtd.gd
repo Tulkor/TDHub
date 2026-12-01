@@ -47,7 +47,7 @@ func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 	for t in game.own_towers():
 		var n := str(YoutdData.tower(t.yid).get("name", t.yid))
 		towers[n] = int(towers.get(n, 0)) + 1
-	return {"sieg": game.phase == game.Phase.VICTORY, "welle": mini(game.current_wave(), game.max_wave()),
+	return {"beendet": game.phase >= game.Phase.GAME_OVER, "sieg": game.phase == game.Phase.VICTORY, "welle": mini(game.current_wave(), game.max_wave()),
 		"wellen": game.max_wave(), "leben_start": lives_start, "leben": game.portal, "verluste": list,
 		"tower": towers, "gold": game.gold, "elemente": game.elements.duplicate()}
 

@@ -43,7 +43,7 @@ func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 	var towers := {}
 	for t in game.towers.values():
 		towers[t.tower_id] = int(towers.get(t.tower_id, 0)) + 1
-	return {"sieg": game.phase == MaulGame.Phase.VICTORY, "welle": mini(game.level, game.levels.size()),
+	return {"beendet": game.phase >= MaulGame.Phase.GAME_OVER, "sieg": game.phase == MaulGame.Phase.VICTORY, "welle": mini(game.level, game.levels.size()),
 		"wellen": game.levels.size(), "leben_start": lives_start, "leben": game.lives, "verluste": list, "typen": range(1, game.levels.size() + 1).map(func(n): return str(game.level_def(n).get("kind", ""))),
 		"tower": towers, "gold": game.players[0].gold, "filiale": shop_id}
 
