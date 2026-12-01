@@ -139,14 +139,12 @@ func _create_batch(key: String) -> void:
 		mat.shader = WATER
 		node.material_override = mat
 	elif key in SOLID:
-		# Beleuchtet und deckend: Sonne und Treffer-Lichter formen den Körper, ein Randlicht hebt ihn vom Boden ab
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.roughness = 0.35 if key == "cannonball" else 0.6 if key == "tip" else 0.85
-		mat.metallic = 0.7 if key in ["cannonball", "tip"] else 0.0
-		mat.rim_enabled = true
-		mat.rim = 0.6
-		mat.rim_tint = 0.3
+		# Beleuchtet und deckend: Sonne und Treffer-Lichter formen den Körper. Ein Randlicht und ein
+		# kleiner Eigenanteil halten ihn auch nachts (eeveTD) und in unbeleuchteten Vorschauen sichtbar.
+		var mat := ShaderMaterial.new()
+		mat.shader = _solid_shader()
+		mat.set_shader_parameter("roughness", 0.35 if key == "cannonball" else 0.55 if key == "tip" else 0.85)
+		mat.set_shader_parameter("metallic", 0.6 if key in ["cannonball", "tip"] else 0.0)
 		node.material_override = mat
 	else:
 		var mat := StandardMaterial3D.new()
@@ -165,6 +163,27 @@ func _create_batch(key: String) -> void:
 	node.multimesh.mesh = mesh
 	host.add_child(node)
 	batches[key] = {"node": node, "items": []}
+
+
+static var _solid: Shader
+
+
+static func _solid_shader() -> Shader:
+	if _solid == null:
+		_solid = Shader.new()
+		_solid.code = """shader_type spatial;
+render_mode cull_back, shadows_disabled;
+uniform float roughness = 0.8;
+uniform float metallic = 0.0;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = roughness;
+	METALLIC = metallic;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	EMISSION = COLOR.rgb * 0.22 + vec3(0.55, 0.6, 0.7) * rim * 0.35;
+}
+"""
+	return _solid
 
 
 func flush() -> void:

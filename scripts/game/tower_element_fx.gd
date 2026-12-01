@@ -27,12 +27,12 @@ static func make(id: String) -> Node3D:
 	if kind <= 1:
 		# Wolke aus fünf Billboards um 1,4 CELL Höhe, oben hell, Unterseite dunkel (Shader)
 		var mesh := QuadMesh.new()
-		mesh.size = Vector2(1.6, 0.9) * cell
+		mesh.size = Vector2(1.9, 1.05) * cell
 		for i in 5:
 			var cloud := _mesh(root, mesh, mat)
 			var a := i * 2.4
-			var r := 0.0 if i == 0 else 0.32
-			cloud.position = Vector3(cos(a) * r, 1.38 + (0.0 if i == 0 else -0.1 + 0.06 * (i % 2)), sin(a) * r * 0.8) * cell
+			var r := 0.0 if i == 0 else 0.4
+			cloud.position = Vector3(cos(a) * r, 1.32 + (0.0 if i == 0 else -0.1 + 0.06 * (i % 2)), sin(a) * r * 0.8) * cell
 			cloud.scale = Vector3.ONE * (1.0 if i == 0 else 0.78)
 	elif kind == 3:
 		# Mahlstrom: Spiralscheibe und darüber ein offener Trichter mit hellem Gischtrand
