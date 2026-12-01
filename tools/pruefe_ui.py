@@ -30,6 +30,8 @@ PATTERNS = [
 NEEDS = re.compile(r"[A-Za-zÄÖÜäöüß]{2,}")
 # Eigennamen und Theme-Schlüssel, die gleich bleiben.
 IGNORE = {"DPS", "GemTD", "eeveTD", "Shopping Maul", "hover", "normal", "pressed", "disabled", "focus", "panel"}
+# BBCode-Tags ([color=#…], [b] …) und Platzhalter (%s, %d, %.1f) sind kein Text.
+MARKUP = re.compile(r"\[/?[a-z_]+(?:=[^\]]*)?\]|%[-+0-9.]*[sdfx]")
 COLOR = re.compile(r'Color\(\s*[0-9.]|Color\.html\(|Color\.from_hsv\(|"#[0-9a-fA-F]{6}')
 
 
@@ -73,7 +75,7 @@ def main():
                         s = unescape(m.group(1))
                     except UnicodeError:
                         s = m.group(1)
-                    if NEEDS.search(s) and s not in IGNORE:
+                    if NEEDS.search(MARKUP.sub("", s)) and s not in IGNORE:
                         used.setdefault(s, "%s:%d" % (f.relative_to(ROOT), no))
     missing = {s: where for s, where in used.items() if s not in en}
     empty = [k for k, v in en.items() if str(v).strip() == ""]
