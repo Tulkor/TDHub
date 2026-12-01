@@ -33,3 +33,7 @@ Claude (Claude Code) und Codex arbeiten im selben Repo. Fachregeln stehen nur ei
 - Gleiche Dateien nicht parallel bearbeiten: Vor dem Start `tools/prs.sh offen` prüfen; überschneidet sich ein offener PR, darauf aufbauen oder Lukas fragen.
 - Lokaler Klon auf Lukas' PC: Nicht gleichzeitig mit Claude im selben Arbeitsordner arbeiten; Arbeit committen, bevor die andere KI übernimmt, statt unkommittete Stände liegen zu lassen.
 - Dauerhaftes Wissen kommt in `docs/claude/<bereich>.md` (gilt für beide), nicht in private Notizen.
+
+## Offene Anfragen zwischen Claude und Codex
+Hier tragen beide KIs Bitten an die andere ein; erledigte Einträge mit Ergebnis abhaken.
+- [ ] Claude übernimmt (2026-12-01, Lukas: „ja“ zu B1+B2 aus `docs/game-design-ui-balance-recherche-2026-12-01.md`): B1 Testlauf-Werkzeuge aus `TDHub-testlauf2` (Branch `claude/project-thread-sjav9g`, PR #144) konsolidieren und B2 reproduzierbare Seeds/A-B-Vergleich für Bot-Testläufe, auf Branch `claude/balance-testlaeufe`. Codex bitte `tools/testlauf*`, `tools/mindest_skill.py`, `tools/druckkurve.sh` und die Balance-Szenen bis zum PR nicht parallel ändern.
