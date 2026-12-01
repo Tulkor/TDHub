@@ -76,3 +76,47 @@ bestanden. Keine Merge-Freigabe.
 Offen für Claude: bestehender Übersetzungsbefund und ein kontrollierter
 Dauerlastvergleich gegen die identische Szene aus PR #145. A3/A4 bleiben außerhalb
 dieses PRs und benötigen die vereinbarte Download-Freigabe.
+
+## Nachbesserung nach Review (Claude, 2026-12-01)
+
+Branch `claude/art-pass-a2-nachbesserung` auf `codex/art-pass-a2`, dazu der
+`pruefe_ui`-Fix aus #149 (650a566).
+
+- **Geschosse:** Stein, Kanonenkugel und Pfeil ×1,8 (`SOLID_SCALE`), Staubspur
+  passend größer. Eigener beleuchteter Shader (`_solid_shader`): Sonne und
+  Trefferlichter formen den Körper, Randlicht und 22 % Eigenanteil halten ihn
+  nachts und in unbeleuchteten Galerien sichtbar. Blitz, Frost, Gift bleiben unbeleuchtet.
+- **Bodentreffer:** Ursache für unsichtbares `stone_dust`/`frost_ring` war die
+  weiche Kante der Sprites (`soft = 0.15`): Die liegende Ebene sitzt 0,05 CELL
+  über dem Boden und wurde fast ganz ausgeblendet. Liegende Ebenen (`mode: flat`)
+  zeichnen jetzt ohne weiche Kante (eigener Batch-Schlüssel). Dazu größer und
+  heller über `BOOST` in `tools/fx/prozedurale_effekte.py`.
+- **Effekttower:** Wolken aus fünf Billboards um 1,3 CELL, oben hell, Unterseite
+  dunkel. Mahlstrom mit Trichterrand und Gischt über der Spiralscheibe. Geysir
+  1,85 CELL hoch, nach oben schäumend weiß, mit Becken. Blitzfeld mit drei
+  stehenden, flackernden Bögen. Tornado neu: hoher Trichter, gegenläufiger
+  dunkler Kern, Staubwirbel am Fuß, von dunkel unten nach hell oben, größere
+  Trümmer. Kugelblitz etwas höher. Alles weiter ≤ 1,9 CELL, ohne Zusatzlichter.
+
+![Effekttower vorher/nachher](screens/art-a2/nachbesserung/1_effekttower.jpg)
+![Geschosse nach 120 ms](screens/art-a2/nachbesserung/2_geschosse_120ms.jpg)
+![Treffer nach 800 ms](screens/art-a2/nachbesserung/3_treffer_800ms.jpg)
+
+### Messung (A/B-Szene aus dem Review)
+
+RX 9070 XT, Hoch, je 20 s nach 10 s Wartezeit, abwechselnd A1 (`5ac6475`,
+mit dem Vorschauwerkzeug aus A2), A2 (`a69bd01`) und Nachbesserung:
+`--map=eeve --vitrine --vitrine-direkt --tower=storm_cloud,radiating_cloud,tornado,natural_maelstrom,ball_lightning,geyser,rock_launcher,hydro_cannon --phase=welle --warten=10 --messen=20 --grafik=2`
+
+| Stand | Läufe bild_ms | Median |
+|---|---|---:|
+| A1 | 12,21 · 12,43 · 12,35 | 12,35 ms |
+| A2 | 12,29 · 11,72 · 12,09 | 12,09 ms |
+| Nachbesserung | 12,21 · 12,27 · 12,14 | 12,21 ms |
+
+Nachbesserung − A1 = −0,14 ms, also innerhalb des Ziels von +0,3 ms. Einschränkung:
+In allen Läufen meldet die Messung `gegner=0`, die Szene misst also die
+dauerhaften Effekttower, aber kaum fliegende Geschosse. Lukas' Rechner lief
+nebenher normal weiter, die Streuung liegt bei etwa ±0,3 ms.
+
+Tests `fxprocedural`, `fxelement`: 0 Fehler. `prozedurale_effekte.py --pruefen`: aktuell.
