@@ -56,6 +56,7 @@ func _ready() -> void:
 	Session.rogue = false
 	var bot: Node = load(BOTS[args.modus]).new()
 	bot.name = "Bot"
+	bot.run_seed = lauf_seed
 	bot.diff = schwierigkeit(str(args.schwierigkeit))
 	bot.aufstieg = maxi(int(args.aufstieg), 0) if bot.diff == 2 and not args.modus in OHNE_MESSUNG else 0
 	# stufenlos: --skill=0..100 spielt mit der besten Stufe (--stufe, Standard BESTE_STUFE) und Fehlern (bot_basis.wurf)
@@ -101,6 +102,8 @@ func _ready() -> void:
 	res.schwierigkeit = SCHWIERIGKEITEN[bot.diff]
 	res.aufstieg = bot.aufstieg
 	res.tempo = float(args.tempo)
+	if bot.map_seed >= 0:
+		res.karten_seed = bot.map_seed
 	res.tickrate = Engine.physics_ticks_per_second
 	res.godot = Engine.get_version_info().string
 	if not res.has("karte") and Session.map_path != "":

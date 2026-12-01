@@ -6,6 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
+GODOT="${GODOT:-godot}"
 MODI=""; ASCS="5,10"; JOBS=4; REST=()
 for a in "$@"; do
 	case "$a" in
@@ -19,13 +20,16 @@ done
 [ -z "$MODI" ] && MODI="gemtd eevetd shoppingmaul randgruppen youtd"
 OUT=/tmp/gemtd-druck; mkdir -p "$OUT"; : > "$OUT/druck.jsonl"
 tools/godot_import.sh >/dev/null 2>&1
+META=$(python3 tools/testlauf/protokoll.py meta | tr -d '\r')
 probe() {
 	local log="$OUT/$1_$2_$3.log"
-	timeout 600 godot --headless --path . res://tools/testlauf/druck.tscn -- --modus="$1" --schwierigkeit="$2" --aufstieg="$3" \
+	timeout 600 "$GODOT" --headless --audio-driver Dummy --path . res://tools/testlauf/druck.tscn -- --modus="$1" --schwierigkeit="$2" --aufstieg="$3" \
 		> "$log" 2>&1
-	grep -a -m1 '^DRUCK ' "$log" | sed 's/^DRUCK //' >> "$OUT/druck.jsonl" || echo "$1 $2 +$3: kein Ergebnis, Log $log"
+	local code=$?
+	local p; p=$(printf '{"modus":"%s","art":"stufe","wert":"3","seed":"1","schwierigkeit":"%s","aufstieg":"%s","tempo":"1"}' "$1" "$2" "$3")
+	python3 tools/testlauf/protokoll.py druckzeile "$log" "$code" "$META" "$p" "$OUT/druck.jsonl"
 }
-export -f probe; export OUT
+export -f probe; export OUT GODOT META
 for m in $MODI; do
 	for d in einfach mittel schwer; do echo "$m $d 0"; done
 	for a in ${ASCS//,/ }; do echo "$m schwer $a"; done

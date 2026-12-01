@@ -51,7 +51,7 @@ META=$(python3 tools/testlauf/protokoll.py meta | tr -d '\r')
 echo "Stand: $META"
 lauf() {
 	local m=$1 s=$2 sd=$3 df=$4 as=$5 tag="$1_${SK:0:2}$2_$3_$4_$5${EXTRA:+_$(echo "$EXTRA" | tr -cd 'a-z0-9')}${LABEL:+_$LABEL}"
-	timeout 5400 "$GODOT" --headless --fixed-fps 60 --path . res://tools/testlauf/testlauf.tscn -- \
+	timeout 5400 "$GODOT" --headless --audio-driver Dummy --fixed-fps 60 --path . res://tools/testlauf/testlauf.tscn -- \
 		--modus="$m" --$SK="$s" --seed="$sd" --tempo="$TEMPO" --schwierigkeit="$df" --aufstieg="$as" $EXTRA \
 		> "$OUT/$tag.log" 2>&1
 	local code=$?

@@ -6,7 +6,11 @@ Stand: 1. Dezember 2026. Auftrag von Lukas an Codex: B3 im eigenen Arbeitsordner
 
 Diese Spezifikation bewertet den Nutzen von Slow, Tempo, Schaden, Rüstungssenkung und wirtschaftlicher Unterstützung in vollständigen Builds. Sie ergänzt die reine Einzel-Tower-Schadensmessung. Der zugehörige [Szenarienkatalog](b3-szenarien.json) enthält konkrete Tower, Gegnerprofile, Aufstellungen und Vergleichsvarianten.
 
-Der Katalog ist ein Implementierungsentwurf, noch kein ausführbarer Testlauf. B1/B2 bleiben bei Claude auf `claude/balance-testlaeufe`. Hier entstehen ausschließlich neue Dateien unter `docs/balance/`; insbesondere bleiben `tools/testlauf*`, `tools/mindest_skill.py`, `tools/druckkurve.sh`, bestehende Balance-Szenen sowie PR 148 unverändert. Basis der Datenprüfung ist Commit `205f7a5` im Arbeitsordner `TDHub-codex-aufgaben`.
+Der Katalog wurde zunächst als Implementierungsentwurf angelegt (Datenprüfung auf Commit `205f7a5`). Claude hat anschließend B2-Messung und die erste B3-Anbindung ausdrücklich an Codex übergeben. Die Implementierung baut im eigenen Arbeitsordner auf `origin/claude/balance-testlaeufe` auf; Claudes Arbeitsordner und PR 148 bleiben unverändert.
+
+Erste ausführbare Teilmenge: `python3 tools/b3_szenarien.py`, mit `GODOT` auf die ausführbare Datei gesetzt und vorherigem Ressourcenimport. Unterstützt sind S01, S02, S05 und S08 auf der Geraden; pro Szenario das erste Gegnerprofil, bei S08 beide Tempoprofile. Acht Seeds sind Standard. Vertauschte Plätze, äußere Reichweitenkontrollen und andere Layouts bleiben spätere Erweiterungen. Beispiel: `python3 tools/b3_szenarien.py --seeds=1 --aus=balance/b3-pilot.jsonl --md=balance/b3-pilot.md`.
+
+Die Teilmenge verwendet die echten Tower-, Gegner-, Spawn- und Aura-Methoden in festen 60-Hz-Schritten. Gegnerprofile gelten als endgültige Versuchsparameter; deshalb werden ihre HP/Rüstung nicht zusätzlich mit einer regulären Schwierigkeitsstufe multipliziert (Ergebniskennzeichnung `fixture`). Stufen- und Kill-Boni sind pro Towerinstanz eingefroren. Es entstehen keine normalen Spielstände oder Profilbelohnungen. Rohdaten laufen über B2 `protokoll.py`; zwei Entwicklungsstände lassen sich mit `tools/testlauf/vergleich.py vorher.jsonl nachher.jsonl --streng` vergleichen. Der B3-Zielwert gewichtet weniger Durchbrüche vor geringeren Austritts-HP.
 
 Die vorgeschlagenen Gegnerwerte sind feste Startparameter, keine validierten Schwierigkeitsziele. Es werden keine Towerwerte geändert und keine Siege oder Nutzenschwellen vorweggenommen.
 
@@ -214,4 +218,4 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 
 **Geprüft:** Datenreferenzen und Geometrie des Entwurfs statisch; keine gemessenen Balance-Ergebnisse. Die vorgeschlagenen Parameter benötigen vor dem Setzen von Balance-Grenzwerten eine Pilotmessung.
 
-**Offen:** B2-Übergabe, Adapter für kontrollierte Instanzwerte und Messereignisse, eeve-Ausgangsstand sowie Pilotläufe. Keine Änderungen an Claudes Dateien und kein Eingriff in PR 148.
+**Offen:** Vollständige Auswertung der Pilotläufe, weitere Layouts/Kontrollen, S03/S04/S06/S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.

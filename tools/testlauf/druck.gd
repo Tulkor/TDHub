@@ -33,6 +33,7 @@ func _ready() -> void:
 func messen(modus: String, diff: int, aufstieg: int, sd := 1, args := {}) -> Dictionary:
 	seed(sd)
 	var bot: Node = load(Testlauf.BOTS[modus]).new()
+	bot.run_seed = sd
 	bot.diff = diff
 	bot.aufstieg = aufstieg if diff == 2 else 0
 	add_child(bot)
@@ -51,6 +52,7 @@ func messen(modus: String, diff: int, aufstieg: int, sd := 1, args := {}) -> Dic
 	for w in wellen:
 		total += float(w.ehp)
 	var res := {
+		"seed": sd,
 		"modus": modus, "schwierigkeit": Testlauf.SCHWIERIGKEITEN[diff], "aufstieg": bot.aufstieg,
 		"leben_start": lives, "wellen": wellen, "summe_ehp": roundi(total),
 		"druck_pro_leben": roundi(total / maxf(lives, 1.0)),

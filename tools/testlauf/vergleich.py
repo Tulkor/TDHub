@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paarweiser Vorher-/Nachher-Vergleich zweier Testlauf-Ergebnisse (tools/testlauf.sh --aus=…).
 
-Aufruf: python3 tools/testlauf/vergleich.py vorher.jsonl nachher.jsonl [--md=bericht.md] [--streng]
+Aufruf: python3 tools/testlauf/vergleich.py vorher.jsonl nachher.jsonl [--md=bericht.md] [--streng] [--wiederholbar]
 Gepaart wird je identischem Szenario und Seed (Modus, Schwierigkeit, Aufstieg, Bot-Stufe/Skill, Checkpoint, Extra, Seed).
 Je Szenario: Paare, Ende vorher → nachher, Differenz der erreichten Welle (Median, Mittel mit 90-%-Bootstrap-Intervall,
 Spannweite), besser/gleich/schlechter und Differenz der Leben am Ende. Urteil „besser“/„schlechter“ nur, wenn das
@@ -10,7 +10,9 @@ Intervall die Null nicht enthält; sonst „unklar“ mit Vorschlag, welche Seed
 Ausgewiesen statt still verworfen: Abbrüche (kein Ergebnis), doppelte Läufe, Läufe ohne Partner auf der anderen
 Seite, abweichendes Tempo oder Tickrate. Haben beide Seiten denselben Stand (rev, daten, code, bot), ist es eine
 Wiederholbarkeitsprüfung: jedes Paar müsste dann exakt gleich ausgehen; Abweichungen werden gezählt.
-Exit 0; mit --streng Exit 1 bei Abbrüchen, Doppelten oder fehlenden Partnern. Bot-Stufen sind keine gemessene
+Exit 0; mit --streng Exit 1 bei Abbrüchen, Doppelten, fehlenden Partnern oder verschiedenen Tickraten.
+--wiederholbar verlangt zusätzlich denselben Stand und exakt gleiche Simulationswerte (ohne Laufmetadaten).
+Bei B3 zählt zuerst weniger Durchbruch, danach weniger gegnerische HP beim Austritt. Bot-Stufen sind keine gemessene
 menschliche Spielstärke.
 """
 import json
@@ -18,8 +20,22 @@ import random
 import statistics
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 FELDER_STAND = ("rev", "rev_dirty", "daten", "code", "bot")
+LAUF_METADATEN = set(FELDER_STAND) | {"log", "label", "echtzeit_s", "szenario"}
+
+
+def spielergebnis(r):
+    """Alle Simulationswerte vergleichen, nicht nur gerundete Welle/Leben; Laufzeit und Dateipfad sind verschieden."""
+    return {k: v for k, v in r.items() if k not in LAUF_METADATEN}
+
+
+def fortschritt(r):
+    if r.get("b3"):
+        # Ein Durchbruch wiegt mehr als jede mögliche HP-Differenz derselben Welle.
+        return -float(r["leaks"]) + 0.5 * (1.0 - float(r["leak_hp"]) / float(r["hp_total"]))
+    return int(r["welle"]) + (0.5 if ende(r) == "sieg" else 0)
 
 
 def bot(r):
@@ -36,7 +52,7 @@ def szen(r):
 
 def lesen(pfad):
     runs, doppelt = {}, []
-    for l in open(pfad, encoding="utf-8"):
+    for l in Path(pfad).read_text(encoding="utf-8").splitlines():
         if not l.strip():
             continue
         r = json.loads(l)
@@ -73,6 +89,7 @@ def main():
         sys.exit(1)
     a, dop_a, st_a = lesen(pos[0])
     b, dop_b, st_b = lesen(pos[1])
+    b3_only = bool(a or b) and all(r.get("b3") for r in [*a.values(), *b.values()] if ende(r) != "abbruch")
     gleich_stand = st_a == st_b and len(st_a) == 1
     out = ["# Testlauf-Vergleich" + (" (Wiederholbarkeit: gleicher Stand)" if gleich_stand else ""), ""]
     out.append("- Vorher: `%s`, %d Läufe; %s" % (pos[0], len(a), "; ".join(stand_txt(s) for s in st_a)))
@@ -80,6 +97,7 @@ def main():
     probleme = 0
     for name, st in (("vorher", st_a), ("nachher", st_b)):
         if len(st) > 1:
+            probleme += 1
             out.append(f"- **Achtung:** {name} enthält {len(st)} verschiedene Stände.")
     for name, dop in (("vorher", dop_a), ("nachher", dop_b)):
         if dop:
@@ -104,12 +122,17 @@ def main():
         if ende(ra) == "abbruch" or ende(rb) == "abbruch":
             continue
         if ra.get("tempo") != rb.get("tempo") or ra.get("tickrate", 60) != rb.get("tickrate", 60):
+            probleme += 1
             out.append(f"- **Achtung:** {k[0]} {k[2]} Seed {k[4]}: Tempo/Tickrate verschieden "
                        f"({ra.get('tempo')}/{ra.get('tickrate', 60)} gegen {rb.get('tempo')}/{rb.get('tickrate', 60)})")
+            continue
         gruppen[k[:4]].append((k[4], ra, rb))
-        if (ra["welle"], ende(ra), round(float(ra["leben"]), 3), ra.get("verluste")) != \
-                (rb["welle"], ende(rb), round(float(rb["leben"]), 3), rb.get("verluste")):
+        if spielergebnis(ra) != spielergebnis(rb):
             abweichend += 1
+            if opt.get("wiederholbar"):
+                felder = sorted(k for k in set(ra) | set(rb)
+                                if k not in LAUF_METADATEN and ra.get(k) != rb.get(k))
+                out.append(f"- **Abweichung:** {k[0]} {k[2]} Seed {k[4]}: " + ", ".join(felder))
     if gleich_stand:
         n = sum(len(v) for v in gruppen.values())
         out.append(f"- **Wiederholbarkeit:** {n - abweichend} von {n} Paaren exakt gleich"
@@ -120,8 +143,7 @@ def main():
     nachladen = []
     for g in sorted(gruppen):
         ps = gruppen[g]
-        dw = [int(rb["welle"]) - int(ra["welle"]) + (0.5 if ende(rb) == "sieg" else 0) - (0.5 if ende(ra) == "sieg" else 0)
-              for _, ra, rb in ps]
+        dw = [fortschritt(rb) - fortschritt(ra) for _, ra, rb in ps]
         dl = [float(rb["leben"]) / max(float(rb.get("leben_start", 1)), 1e-9) * 100 -
               float(ra["leben"]) / max(float(ra.get("leben_start", 1)), 1e-9) * 100 for _, ra, rb in ps]
         en = lambda i: "/".join(str(sum(1 for p in ps if ende(p[i]) == e)) for e in ("sieg", "niederlage", "zeitlimit"))
@@ -147,10 +169,17 @@ def main():
                    "tools/testlauf/szenarien.json für beide Stände: " +
                    ", ".join(f"{g[0]} {g[1]} {g[2]}" for g in nachladen))
     text = "\n".join(out)
+    if b3_only:
+        text = text.replace("Δ Welle", "Δ B3-Zielwert")
+        text = text.replace("erreichte Welle nachher minus vorher je Seed, ein Sieg zählt +0,5.",
+                            "weniger Durchbrüche zuerst, danach geringere Austritts-HP; "
+                            "Zielwert = -Durchbrüche + 0,5 × (1 - Austritts-HP / Gesamt-HP).")
     print(text)
     if opt.get("md"):
         open(opt["md"], "w", encoding="utf-8").write(text + "\n")
-    if opt.get("streng") and probleme:
+    if opt.get("wiederholbar") and (abweichend or not gleich_stand or not gruppen):
+        probleme += 1
+    if (opt.get("streng") or opt.get("wiederholbar")) and probleme:
         sys.exit(1)
 
 

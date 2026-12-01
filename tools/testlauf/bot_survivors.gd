@@ -153,6 +153,10 @@ func start(sd: int, _args: Dictionary) -> void:
 	Session.difficulty = diff
 	Profile.dir = "user://testlauf_profil"
 	game = load("res://scenes/survivors_game.tscn").instantiate()
+	# _ready startet bereits die erste Welle und würfelt Angebote/Spawns.
+	# Nachträgliches Seeden würde diesen Anfangszustand nicht reparieren.
+	game.fixed_seed = sd * 101
+	game.set_physics_process(false)
 	add_child(game)
 	await get_tree().process_frame
 	game.set_physics_process(false)

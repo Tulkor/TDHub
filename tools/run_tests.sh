@@ -151,6 +151,7 @@ do_test() {
     watertextures) run_check watertextures python3 tools/water/textures.py --check ;;
     bossdata) run_check bossdata python3 tools/heroes/bosse.py ;;
     balanceeditor) run_check balanceeditor node tools/balance_editor/pruefen.mjs ;;
+    balanceprotocol) run_check balanceprotocol python3 -m unittest discover -s tests -p test_balance_protokoll.py ;;
     htmleditor) run_check htmleditor node tools/html_editor/pruefen.mjs ;;
     *)
       resolve "$1"

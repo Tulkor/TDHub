@@ -69,7 +69,8 @@ func _turn() -> void:
 
 func start(sd: int, args: Dictionary) -> void:
 	Session.game_kind = "heroes"
-	Session.skip_setup = true
+	# Erste Welle erst nach dem festen Seed planen, nicht bereits in _ready.
+	Session.skip_setup = false
 	Session.difficulty = diff
 	Profile.dir = "user://testlauf_profil"
 	Profile.reset_cache()
@@ -77,7 +78,9 @@ func start(sd: int, args: Dictionary) -> void:
 	game = load("res://scenes/heroes_game.tscn").instantiate()
 	game.bot = true
 	game.force_hero = held
+	game.set_physics_process(false)
 	add_child(game)
 	await get_tree().process_frame
 	game.set_physics_process(false)
 	game.rng.seed = 1000 + sd
+	game.start(diff)

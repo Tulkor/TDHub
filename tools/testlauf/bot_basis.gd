@@ -5,6 +5,8 @@ const Wert := preload("res://tools/testlauf/wert.gd")
 
 var game: Node
 var stufe := 3
+var run_seed := 1
+var map_seed := -1
 ## Luftwellen brauchen in der Praxis deutlich mehr Abwehr, als Strecke mal Schaden sagt (Flieger laufen kein
 ## Labyrinth, kommen gebündelt, Rüstung): so viel mehr verlangt der Bot für die Luft (aus Testläufen geschätzt).
 var air_factor := 3.0
@@ -28,6 +30,17 @@ var geladen := false
 ## In start() direkt vor dem Anlegen des Spiels: Stand aus dem Checkpoint vormerken (Session.load_state). Danach
 ## kein Setup-Befehl und kein take_ascension mehr (beides steckt im Stand).
 func cp_vormerken() -> void:
+	# Lokale Zufallsquelle in Game._apply_variance ist kein Knotenfeld.
+	# Nur die Testkopie ändern; explizite Karten-Seeds und Checkpoints behalten Vorrang.
+	if cp_pfad == "" and Session.map_path != "" and FileAccess.file_exists(Session.map_path):
+		var m := MapData.load_file(Session.map_path)
+		if m != null and int(m.variance.get("random_rocks", 0)) > 0:
+			map_seed = int(m.variance.get("seed", -1))
+			if map_seed < 0:
+				map_seed = run_seed * 7919 + 29
+				m.variance = m.variance.duplicate(true)
+				m.variance.seed = map_seed
+			Session.map_override = m
 	if cp_pfad == "":
 		return
 	var data := preload("res://tools/testlauf/checkpoint.gd").laden(cp_pfad)

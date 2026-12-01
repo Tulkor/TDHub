@@ -19,6 +19,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODI = ["gemtd", "eevetd", "shoppingmaul", "randgruppen", "youtd", "survivors", "bollwerk"]
+sys.path.insert(0, os.path.join(ROOT, "tools/testlauf"))
+from protokoll import meta
 
 
 def args_lesen(argv):
@@ -87,7 +89,8 @@ def bisektion(a, modus, diff, asc, log):
         geschafft = bool(res) and ok >= quote * len(res)
         proben[s] = {"skill": s, "geschafft": geschafft, "treffer": ok, "partien": len(res), "wellen": wellen,
                      "von": int(res[0]["wellen"]) if res else 0}
-        log.write(json.dumps(dict(proben[s], modus=modus, schwierigkeit=diff, aufstieg=asc, ziel=ziel)) + "\n")
+        log.write(json.dumps(dict(proben[s], **a["_meta"], modus=modus, schwierigkeit=diff, aufstieg=asc,
+                                  ziel=ziel, seeds=a["seeds"], quote=quote, tempo=a["tempo"], extra=a["extra"])) + "\n")
         log.flush()
         print("  %-12s %-7s Skill %5.1f: %d/%d erreichen %s, Wellen %s" % (modus, diff + (" +%d" % asc if asc else ""),
               s, ok, len(res), ziel, wellen), flush=True)
@@ -107,9 +110,10 @@ def bisektion(a, modus, diff, asc, log):
 
 def main():
     a = args_lesen(sys.argv[1:])
+    a["_meta"] = meta()
     os.makedirs("/tmp/gemtd-testlauf", exist_ok=True)
     zeilen = []
-    with open(a["aus"], "a") as log:
+    with open(a["aus"], "a", encoding="utf-8") as log:
         for modus in a["modi"]:
             for diff in a["schwierigkeiten"].split(","):
                 for asc in [int(x) for x in a["aufstiege"].split(",")]:
@@ -126,8 +130,9 @@ def main():
                     print("MINDEST %-12s %-9s %s" % (modus, name, text), flush=True)
                     zeilen.append((modus, name, text, sorted(proben.values(), key=lambda p: p["skill"])))
     if a["md"]:
-        with open(a["md"], "w") as f:
+        with open(a["md"], "w", encoding="utf-8") as f:
             f.write("# Mindest-Skill (Ziel %s, Seeds %s, Quote %s)\n\n" % (a["ziel"], a["seeds"], a["quote"]))
+            f.write("Stand: `%s`\n\n" % json.dumps(a["_meta"], ensure_ascii=False))
             f.write("| Modus | Schwierigkeit | Mindest-Skill | Proben (Skill: Wellen) |\n|---|---|---|---|\n")
             for modus, name, text, proben in zeilen:
                 pr = "; ".join("%g: %s" % (p["skill"], "/".join(str(w) for w in p["wellen"])) for p in proben)

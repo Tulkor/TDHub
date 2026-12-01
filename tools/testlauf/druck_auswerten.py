@@ -4,6 +4,7 @@ relativ zu Mittel) und Ausreißer-Wellen (deutlich mehr effektive Leben als der 
 Aufruf: python3 tools/testlauf/druck_auswerten.py [druck.jsonl] [--md=bericht.md] [--faktor=1.6]
 Exit 1, wenn eine Stufe nicht mehr Druck hat als die davor (Einfach < Mittel < Schwer < Schwer +N)."""
 import json, math, sys
+from pathlib import Path
 
 NAMEN = {"gemtd": "GemTD", "eevetd": "eeveTD", "shoppingmaul": "Shopping Maul", "randgruppen": "Randgruppen TD", "youtd": "YouTD"}
 REIHE = {"einfach": 0, "mittel": 1, "schwer": 2}
@@ -60,8 +61,19 @@ def main():
             faktor = float(a[9:])
         elif not a.startswith("--"):
             pfad = a
-    runs = [json.loads(l) for l in open(pfad) if l.strip()]
-    out, fehler_ges = [], []
+    alle = [json.loads(l) for l in Path(pfad).read_text(encoding="utf-8").splitlines() if l.strip()]
+    runs = [r for r in alle if r.get("ende") != "abbruch"]
+    fehler_ges = [f"Abbruch: {r['modus']} {r.get('grund', '?')}" for r in alle if r.get("ende") == "abbruch"]
+    staende = sorted({tuple(str(r.get(k, "?")) for k in ("rev", "rev_dirty", "daten", "code", "bot")) for r in runs})
+    out = ["# Druckkurven", ""]
+    for st in staende:
+        out.append("Stand: rev %s (lokal %s), daten %s, code %s, bot %s" % st)
+    if len(staende) > 1:
+        fehler_ges.append("Druckkurven enthalten verschiedene Entwicklungsstände")
+    if not runs:
+        fehler_ges.append("Keine gültigen Druckkurven")
+    for f in fehler_ges:
+        out.append("FEHLER: " + f)
     for modus, titel in NAMEN.items():
         rs = sorted((r for r in runs if r["modus"] == modus), key=stufe)
         if not rs:
@@ -85,7 +97,7 @@ def main():
     text = "\n".join(out)
     print(text)
     if md:
-        open(md, "w").write(text + "\n")
+        Path(md).write_text(text + "\n", encoding="utf-8")
     print("\nLEITER " + ("OK" if not fehler_ges else "FEHLER (%d)" % len(fehler_ges)))
     sys.exit(1 if fehler_ges else 0)
 
