@@ -14,8 +14,8 @@ HITS = [("frost_ring", "blue_ring", .9, True),
         ("acid_cloud", "green_poison", 1.3, False),
         ("stone_dust", "brown_dirt", .7, True)]
 # Review A2: Bodenstaub und Frostring waren in Spielansicht unsichtbar. Je Ebene Größen- und Helligkeitsfaktor.
-BOOST = {"frost_ring": [(1.4, 1.3), (1.0, 1.0)],
-         "stone_dust": [(1.5, 1.35), (1.6, 1.25)]}
+BOOST = {"frost_ring": [(1.8, 1.4), (1.2, 1.0)],
+         "stone_dust": [(2.0, 1.6), (1.8, 1.3)]}
 
 
 def main(argv=None):
