@@ -22,45 +22,88 @@ static func make(id: String) -> Node3D:
 		return root
 	var kind: int = KINDS[id]
 	var cell := Board3D.CELL
-	var mat := ShaderMaterial.new()
-	mat.shader = SHADER
-	mat.set_shader_parameter("kind", kind)
-	var colors := [Color("536b89"), Color("fff2aa"), Color("839b94"), Color("6ecf8b"), Color("79cfff"), Color("64b9ee"), Color("70bbff")]
-	mat.set_shader_parameter("tint", colors[kind])
+	var colors := [Color("5d7696"), Color("fff2aa"), Color("b4c9c2"), Color("5fcf9a"), Color("79cfff"), Color("4aa6ee"), Color("70bbff")]
+	var mat := _material(kind, 0, colors[kind], 1.0)
 	if kind <= 1:
+		# Wolke aus fünf Billboards um 1,4 CELL Höhe, oben hell, Unterseite dunkel (Shader)
 		var mesh := QuadMesh.new()
-		mesh.size = Vector2(1.5, 0.85) * cell
-		mat.set_shader_parameter("phase", 0.5)
-		# Kreuzweise Billboards: Volumen bleibt aus jeder Spielkamera sichtbar.
-		for i in 3:
+		mesh.size = Vector2(1.6, 0.9) * cell
+		for i in 5:
 			var cloud := _mesh(root, mesh, mat)
-			cloud.position = Vector3(sin(i * 2.1) * 0.2, 1.1 + i * 0.08, cos(i * 2.1) * 0.15) * cell
-			cloud.rotation.y = i * PI / 3.0
-	elif kind in [3, 6]:
+			var a := i * 2.4
+			var r := 0.0 if i == 0 else 0.32
+			cloud.position = Vector3(cos(a) * r, 1.38 + (0.0 if i == 0 else -0.1 + 0.06 * (i % 2)), sin(a) * r * 0.8) * cell
+			cloud.scale = Vector3.ONE * (1.0 if i == 0 else 0.78)
+	elif kind == 3:
+		# Mahlstrom: Spiralscheibe und darüber ein offener Trichter mit hellem Gischtrand
 		var plane := PlaneMesh.new()
 		plane.size = Vector2.ONE * cell * 1.8
-		_mesh(root, plane, mat).position.y = cell * 0.05
+		_mesh(root, plane, mat).position.y = cell * 0.04
+		var funnel := _cylinder(cell * 0.5, cell * 0.85, cell * 0.22)
+		var wall := _mesh(root, funnel, _material(kind, 1, colors[kind], funnel.height))
+		wall.position.y = funnel.height * 0.5 + cell * 0.02
+	elif kind == 6:
+		# Blitzfeld: Bodenscheibe und drei stehende, gekreuzte Bogenflächen
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * cell * 1.8
+		_mesh(root, plane, mat).position.y = cell * 0.04
+		var quad := QuadMesh.new()
+		quad.size = Vector2(1.7, 1.0) * cell
+		for i in 3:
+			var arc := _mesh(root, quad, _material(kind, i + 1, colors[kind], 1.0))
+			arc.position.y = quad.size.y * 0.5
+			arc.rotation.y = i * PI / 3.0
 	elif kind == 4:
 		var sphere := SphereMesh.new()
-		sphere.radius = cell * 0.38
-		sphere.height = cell * 0.76
+		sphere.radius = cell * 0.42
+		sphere.height = cell * 0.84
 		sphere.radial_segments = 12
 		sphere.rings = 6
-		_mesh(root, sphere, mat).position.y = cell * 0.9
+		_mesh(root, sphere, mat).position.y = cell * 1.1
+	elif kind == 2:
+		# Tornado: hoher Trichter, gegenläufiger dunkler Kern, Staubwirbel am Fuß; nach oben heller (Shader)
+		var outer := _cylinder(cell * 1.85, cell * 0.7, cell * 0.1)
+		_mesh(root, outer, _material(kind, 0, colors[kind], outer.height)).position.y = outer.height * 0.5
+		var core := _cylinder(cell * 1.5, cell * 0.32, cell * 0.06)
+		_mesh(root, core, _material(kind, 1, colors[kind], core.height)).position.y = core.height * 0.5
+		var dust := PlaneMesh.new()
+		dust.size = Vector2.ONE * cell * 1.3
+		_mesh(root, dust, _material(kind, 2, Color("9a8a70"), 1.0)).position.y = cell * 0.04
 	else:
-		var cylinder := CylinderMesh.new()
-		cylinder.height = cell * (1.7 if kind == 2 else 1.6)
-		cylinder.top_radius = cell * (0.65 if kind == 2 else 0.18)
-		cylinder.bottom_radius = cell * (0.12 if kind == 2 else 0.28)
-		cylinder.radial_segments = 16
-		cylinder.rings = 6
-		var node := _mesh(root, cylinder, mat)
-		node.position.y = cylinder.height * 0.5
+		# Geysir: hohe Säule, oben Schaum, dazu ein Becken mit Wellenringen
+		var column := _cylinder(cell * 1.85, cell * 0.2, cell * 0.3)
+		_mesh(root, column, _material(kind, 0, colors[kind], column.height)).position.y = column.height * 0.5
+		var pool := PlaneMesh.new()
+		pool.size = Vector2.ONE * cell * 1.3
+		_mesh(root, pool, _material(kind, 1, colors[kind], 1.0)).position.y = cell * 0.04
 	if kind in [2, 5]:
-		_particles(root, kind, colors[kind])
+		_particles(root, kind, Color("6b5a44") if kind == 2 else Color("e8f6ff"))
 	if id == "small_geyser":
 		root.scale *= 0.65
 	return root
+
+
+static func _material(kind: int, part: int, tint: Color, height: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER
+	mat.set_shader_parameter("kind", kind)
+	mat.set_shader_parameter("part", part)
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("height", height)
+	mat.set_shader_parameter("phase", 0.5)
+	return mat
+
+
+static func _cylinder(height: float, top: float, bottom: float) -> CylinderMesh:
+	var cylinder := CylinderMesh.new()
+	cylinder.height = height
+	cylinder.top_radius = top
+	cylinder.bottom_radius = bottom
+	cylinder.radial_segments = 18
+	cylinder.rings = 8
+	cylinder.cap_top = false
+	cylinder.cap_bottom = false
+	return cylinder
 
 
 static func _mesh(parent: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
@@ -78,7 +121,7 @@ static func _particles(parent: Node3D, kind: int, color: Color) -> void:
 	node.lifetime = 1.0
 	node.visibility_aabb = AABB(Vector3(-1, 0, -1) * Board3D.CELL, Vector3(2, 1.9, 2) * Board3D.CELL)
 	var mesh := SphereMesh.new()
-	mesh.radius = Board3D.CELL * 0.025
+	mesh.radius = Board3D.CELL * (0.045 if kind == 2 else 0.035)
 	mesh.height = mesh.radius * 2.0
 	mesh.radial_segments = 4
 	mesh.rings = 2
@@ -95,7 +138,7 @@ static func _particles(parent: Node3D, kind: int, color: Color) -> void:
 	process.direction = Vector3.UP
 	process.spread = 12.0
 	process.initial_velocity_min = Board3D.CELL * 0.5
-	process.initial_velocity_max = Board3D.CELL * 1.2
+	process.initial_velocity_max = Board3D.CELL * (1.2 if kind == 2 else 1.6)
 	process.gravity = Vector3.ZERO
 	process.orbit_velocity_min = 0.4 if kind == 2 else 0.0
 	process.orbit_velocity_max = process.orbit_velocity_min
