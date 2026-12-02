@@ -134,6 +134,21 @@ class BalanceProtokollTest(unittest.TestCase):
         self.assertIn("| besser |", out)
         self.assertIn("B3-Zielwert", out)
 
+    def test_b3_katalogwechsel_ist_keine_balanceaenderung(self):
+        a = dict(ergebnis(), b3=True, leaks=1, leak_hp=10, hp_total=100,
+                 b3_catalog="k1", b3_runner="r1", b3_catalog_version=2)
+        code, out = self.vergleichen([a], [dict(a, b3_catalog="k2")], "--streng")
+        self.assertEqual(code, 1)
+        self.assertIn("B3-Katalog verschieden", out)
+
+    def test_b3_runnerwechsel_verhindert_falsche_wiederholbarkeit(self):
+        a = dict(ergebnis(), b3=True, leaks=1, leak_hp=10, hp_total=100,
+                 b3_catalog="k1", b3_runner="r1", b3_catalog_version=2)
+        b = dict(a, b3_runner="r2")
+        self.assertEqual(self.vergleichen([a], [b], "--wiederholbar")[0], 1)
+        self.assertEqual(self.vergleichen([a], [b], "--streng")[0], 0)
+        self.assertEqual(self.vergleichen([a], [dict(a)], "--wiederholbar")[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

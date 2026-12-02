@@ -14,7 +14,23 @@ Die Teilmenge verwendet die echten Tower-, Gegner-, Spawn- und Aura-Methoden in 
 
 Die vorgeschlagenen Gegnerwerte sind feste Startparameter, keine validierten Schwierigkeitsziele. Es werden keine Towerwerte geändert und keine Siege oder Nutzenschwellen vorweggenommen.
 
+## Ausführbare Stufe 2
+
+Nach Claudes Review ergänzt `--stufe2` die Matrix: S01/S08 auf Gerade und Ecke mit beiden Profilen und mit ursprünglichen sowie vertauschten D0/D1-Plätzen; S03 auf Gerade/Ecke mit Boss/dichter Welle; S04 mit Rüstung 0/2/12; S06 mit Boss/dichter Welle und vier Aura-Zuständen. Acht Seeds ergeben 552 Wellenläufe in 69 Kombinationen.
+
+Aufruf: `python3 tools/b3_szenarien.py --stufe2 --jobs=3 --aus=balance/b3-stufe2-messung.jsonl --md=balance/b3-stufe2-messung.md`. `--szenarien=S03,S04,S06` begrenzt auf ausgewählte Fälle. Die Rezepte werden gegen die echten Tower-Daten geprüft. Die Zutaten bleiben im Zutaten-Build vollständig erhalten; künstliche Fähigkeitskontrollen sind gesonderte Varianten.
+
+Beim Platztausch bleiben D0 = Aquamarin und D1 = Saphir einschließlich der Slow-Kontrolle gleich; nur die Koordinaten wechseln. Die echte Wegfindung muss sämtliche Layout-Wegpunkte mit der festgelegten Rasterlänge durchlaufen. Ergebniszeilen speichern den tatsächlich berechneten Pfad, das vollständige Gegnerprofil und Towerpositionen.
+
+Zusätzlich zu `target_seconds` (aufsummierte lebende Gegnersekunden) wird `has_target_seconds` gemessen: Zeit, in der mindestens ein gültiges Ziel in Reichweite ist. Mehr gleichzeitig überlappende Gegnersekunden garantieren keine zusätzlichen Schüsse. Angriffe und Schaden jedes Towers bleiben separat auslesbar.
+
+S06 erhält pro Lauf eine getrennte 30-Sekunden-Ratenprobe an einem unbeweglichen Ziel mit einer Milliarde HP, ohne Kills. Danach wird der gesamte Spielknoten entfernt und die Welle mit neuem Seed und neuen Towern aufgebaut. Nominale Empfängerwerte prüfen 1,20 × 1,30 = 1,56; beobachtete Angriffe/DPS und die endliche Wechselwirkung werden zusätzlich gemessen. Keine Forderung nach exakt +56 Prozent effektivem Team-Schaden.
+
+`b3_catalog` ist der SHA-256-Fingerabdruck der JSON-Spezifikation; `b3_runner` erfasst Starter, GDScript-Fixture, Szene, Bericht und Protokoll. Zeilenenden werden normalisiert, `b3_catalog_version` mitgespeichert. `vergleich.py --streng` lehnt unterschiedliche oder unvollständige Katalogstände ab, sobald B3-Fingerabdrücke vorliegen; `--wiederholbar` verlangt außerdem identische Runner. Alte Pilotdateien ohne diese Felder bleiben untereinander lesbar.
+
 ## Drei verschiedene Vergleichsfragen
+
+Die folgenden Vergleichsfragen gelten für beide ausführbaren Stufen. Ohne `--stufe2` bleibt die erste Pilotmatrix bestehen.
 
 | Vergleich | Fragestellung | Zulässige Aussage |
 |---|---|---|

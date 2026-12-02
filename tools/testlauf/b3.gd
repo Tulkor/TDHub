@@ -1,6 +1,5 @@
 extends Node
-## B3: echte GemTD-Kampfmethoden, festes Brett und manuelle 60-Hz-Schritte.
-## Aufruf über tools/b3_szenarien.py; zunächst S01/S02/S05/S08, nur Gerade.
+## B3-Fixtures: echte Kampfmethoden, feste Wege und manuelle 60-Hz-Schritte.
 
 class MeasuredTower:
 	extends Tower
@@ -16,10 +15,10 @@ class MeasuredGame:
 	var escaped_count := 0
 	var spawned_count := 0
 	var spawned_hp := 0.0
+	var stationary := false
 	func _refresh_hud() -> void:
 		pass
-	# Die Profilwerte sind bereits die endgültigen Versuchswerte, keine Rohwerte
-	# einer regulären Schwierigkeitsstufe. Produktionstreffer/Rüstung bleiben unverändert.
+	# Profilwerte sind endgültige Versuchswerte, keine Rohwerte einer Schwierigkeitsstufe.
 	func _apply_enemy_difficulty(_e: Enemy, _group: Dictionary) -> void:
 		pass
 	func _apply_ascension(_e: Enemy) -> void:
@@ -30,6 +29,8 @@ class MeasuredGame:
 		for e in enemies.slice(before):
 			spawned_count += 1
 			spawned_hp += e.max_hp
+			if stationary:
+				e.pos = Board3D.cell_center(Vector2i(28, 20))
 	func on_enemy_leaked(e: Enemy) -> void:
 		escaped_hp += maxf(e.hp, 0.0)
 		escaped_count += 1
@@ -44,6 +45,26 @@ func _ready() -> void:
 			args[p[0]] = p[1]
 	var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(str(args.spec)))
 	Sfx.audible = false
+	var probe := {}
+	if str(spec.scenario) == "S06":
+		var probe_spec: Dictionary = spec.duplicate(true)
+		probe_spec.stationary_probe = true
+		probe_spec.profile_name = "stationary_30s"
+		probe_spec.profile = {"enemy": "rockmen", "count": 1, "interval": 1.0, "hp": 1000000000.0,
+			"speed": 0.0, "armor": 0.0, "armor_type": "fortified", "spell_factor": 1.0, "bounty": 0}
+		probe = await _run(probe_spec)
+	var result: Dictionary = await _run(spec)
+	if not probe.is_empty():
+		result.rate_probe = probe
+		for error in probe.validation_errors:
+			result.validation_errors.append("Ratenprobe: " + str(error))
+	print("ERGEBNIS ", JSON.stringify(result))
+	for error in result.validation_errors:
+		printerr("FAIL ", error)
+	get_tree().quit(0 if result.validation_errors.is_empty() else 1)
+
+
+func _run(spec: Dictionary) -> Dictionary:
 	Session.skip_setup = true
 	Session.difficulty = 1
 	Session.score_mode = false
@@ -54,14 +75,17 @@ func _ready() -> void:
 	Session.speed = 1.0
 	Session.game_kind = "gemtd"
 	seed(int(spec.seed))
+	var stationary := bool(spec.get("stationary_probe", false))
 	var layout: Dictionary = spec.layout
 	var points: Array = layout.path
-	Session.map_override = MapData.from_dict({"format": 2, "id": "b3_straight", "width": 80, "height": 64,
-		"spawn": points[0], "goal": points[-1], "checkpoints": [], "lives": 1000000, "start_gold": 0,
-		"variance": {"random_rocks": 0}, "marker_radius": 0})
+	var map_id := "b3_" + str(spec.layout_name)
+	Session.map_override = MapData.from_dict({"format": 2, "id": map_id,
+		"width": int(layout["size"][0]), "height": int(layout["size"][1]),
+		"spawn": points[0], "goal": points[-1], "checkpoints": points.slice(1, points.size() - 1),
+		"lives": 1000000, "start_gold": 0, "variance": {"random_rocks": 0}, "marker_radius": 0})
 	var g := MeasuredGame.new()
-	# Keine Hintergrundsimulation, Kamerafahrten oder renderabhängigen Zufallsaufrufe.
 	g.process_mode = Node.PROCESS_MODE_DISABLED
+	g.stationary = stationary
 	add_child(g)
 	g.rng.seed = int(spec.seed)
 	var towers := {}
@@ -77,7 +101,6 @@ func _ready() -> void:
 		t.is_new = false
 		g.board.add_child(t)
 		t.setup(g, anchor, parts[0], int(parts[1]))
-		# Instanzkopie: weder Database noch die exportierten Daten verändern.
 		t.stats = t.stats.duplicate(true)
 		var removed: Array = spec.get("remove", {}).get(slot, [])
 		t.stats.abilities = (t.stats.get("abilities", []) as Array).filter(func(a): return not str(a.type) in removed)
@@ -88,10 +111,15 @@ func _ready() -> void:
 		towers[slot] = t
 	g._update_paths()
 	g._update_auras()
-	var aura_initial := {}
-	for slot in towers:
-		aura_initial[slot] = towers[slot].speed_bonus
 	var errors: Array = []
+	var expected_cells := 1
+	for i in range(1, points.size()):
+		expected_cells += int(absf(float(points[i][0]) - float(points[i - 1][0])) + absf(float(points[i][1]) - float(points[i - 1][1])))
+	if g.ground_path.size() != expected_cells:
+		errors.append("Weg weicht vom festgelegten Rasterpfad ab")
+	for xy in points:
+		if not g.ground_path.has(Board3D.cell_center(Vector2i(int(xy[0]), int(xy[1])))):
+			errors.append("Wegpunkt fehlt im tatsächlichen Pfad")
 	if str(spec.scenario) == "S05":
 		var expected := 0.2
 		if spec.remove.has("S0"):
@@ -99,28 +127,44 @@ func _ready() -> void:
 		for slot in ["D0", "D1", "D2"]:
 			if not is_equal_approx(towers[slot].speed_bonus, expected):
 				errors.append("Aura-Maximum stimmt nicht: " + slot)
+	if str(spec.scenario) == "S06":
+		var speed_expected := 0.0 if spec.remove.get("S0", []).has("speed_aura") else 0.2
+		var damage_expected := 0.0 if spec.remove.get("S1", []).has("damage_aura") else 0.3
+		for slot in ["D0", "D1"]:
+			if not is_equal_approx(towers[slot].speed_bonus, speed_expected) or not is_equal_approx(towers[slot].damage_bonus, damage_expected):
+				errors.append("Empfänger-Aurawerte stimmen nicht: " + slot)
 	var group: Dictionary = spec.profile.duplicate(true)
 	g.waves = [{"groups": [group]}]
 	g.wave_index = 0
 	g._start_wave()
 	var elapsed := 0.0
 	var live_in_range := {}
+	var has_target := {}
 	var slow_seconds := 0.0
+	var armor_seconds := 0.0
+	var min_armor := float(group.get("armor", 0.0))
+	var duration := 30.0 if stationary else 120.0
 	const DT := 1.0 / 60.0
 	var ticks := 0
-	while elapsed < 120.0 and (not g.spawn_queue.is_empty() or not g.enemies.is_empty()):
-		# Produktions-Spawnplanung ohne automatisches Partieende/Profil-Schreiben.
+	while elapsed < duration and (not g.spawn_queue.is_empty() or not g.enemies.is_empty()):
 		g.spawn_timer = g.systems.waves.drain(g.spawn_queue, g.spawn_timer, DT, g._spawn_new,
 			func(v): return float(v.get("interval", 1.0)))
 		for slot in towers:
 			var t: Tower = towers[slot]
+			var covered := false
 			for e in g.enemies:
 				if not e.dead and t.can_target(e) and t.in_range(e):
 					live_in_range[slot] = float(live_in_range.get(slot, 0.0)) + DT
+					covered = true
+			if covered:
+				has_target[slot] = float(has_target.get(slot, 0.0)) + DT
 			t._process(DT)
 		for e in g.enemies.duplicate():
 			if e.dead:
 				continue
+			min_armor = minf(min_armor, e.effective_armor())
+			if e.armor_reduction_time > 0.0:
+				armor_seconds += DT
 			if e.slow_time > 0.0:
 				slow_seconds += DT
 				if str(spec.scenario) == "S08" and e.slowed_speed() < minf(e.speed, 1.72) - 0.00001:
@@ -130,33 +174,46 @@ func _ready() -> void:
 		ticks += 1
 		if ticks % 120 == 0:
 			await get_tree().process_frame
-	var timed_out := not g.spawn_queue.is_empty() or not g.enemies.is_empty()
+	var timed_out := not stationary and (not g.spawn_queue.is_empty() or not g.enemies.is_empty())
 	var damage := 0.0
 	var measured := {}
 	for slot in towers:
 		var t = towers[slot]
 		damage += t.total_damage
 		measured[slot] = {"tower": str(spec.build[slot]), "damage": t.total_damage, "attacks": t.attacks,
-			"target_seconds": float(live_in_range.get(slot, 0.0)), "speed_bonus": aura_initial[slot], "level": t.lvl}
+			"target_seconds": float(live_in_range.get(slot, 0.0)), "has_target_seconds": float(has_target.get(slot, 0.0)),
+			"speed_bonus": t.speed_bonus, "damage_bonus": t.damage_bonus, "cooldown": t.cooldown(),
+			"nominal_rate_ratio": (1.0 + t.damage_bonus) * float(t.stats.get("cooldown", 1.0)) / t.cooldown(),
+			"position_world": [t.pos.x, t.pos.y], "level": t.lvl}
 		if t.lvl != 0:
 			errors.append("Kampfprogression war nicht eingefroren")
+	var remaining_hp := 0.0
+	for e in g.enemies:
+		if not e.dead:
+			remaining_hp += maxf(e.hp, 0.0)
 	var hp_expected := float(group.hp) * int(group.count)
-	if not timed_out and absf(damage + g.escaped_hp - hp_expected) > 0.01:
+	if not timed_out and absf(damage + g.escaped_hp + remaining_hp - hp_expected) > 0.01:
 		errors.append("HP-Erhaltung verletzt")
 	if not is_equal_approx(g.spawned_hp, hp_expected) or g.spawned_count != int(group.count):
 		errors.append("Spawn-Profil stimmt nicht")
+	if stationary and (g.enemies.size() != 1 or g.escaped_count != 0 or elapsed < 30.0 or damage <= 0.0):
+		errors.append("Ratenprobe benötigt ein lebendes Ziel ohne Kills und ein vollständiges Messfenster")
+	if str(spec.scenario) == "S04" and str(spec.variant) == "ingredients":
+		if towers.I0.attacks != 0 or towers.I1.attacks != 0:
+			errors.append("Amethyst darf keine Bodengegner angreifen")
 	var result := {"modus": "gemtd", "stufe": 0, "seed": int(spec.seed), "schwierigkeit": "fixture", "aufstieg": 0,
-		"tempo": 1, "tickrate": 60, "godot": Engine.get_version_info().string, "karte": "b3_straight",
-		"beendet": not timed_out, "sieg": not timed_out and g.escaped_count == 0, "welle": 1, "wellen": 1,
+		"tempo": 1, "tickrate": 60, "godot": Engine.get_version_info().string, "karte": map_id,
+		"beendet": not timed_out, "sieg": not stationary and not timed_out and g.escaped_count == 0, "welle": 1, "wellen": 1,
 		"leben": 1000000 - g.escaped_count, "leben_start": 1000000, "verluste": [g.escaped_count],
-		"b3": true, "scenario": spec.scenario, "case": spec.case, "profile": spec.profile_name, "variant": spec.variant,
+		"b3": true, "scenario": spec.scenario, "case": spec.case, "profile": spec.profile_name, "enemy_profile": group,
+		"variant": spec.variant, "layout_name": spec.layout_name, "permutation": spec.permutation,
+		"comparison": spec.comparison, "recipe": spec.recipe, "ingredients": spec.ingredients,
 		"build": spec.build, "remove": spec.remove, "layout": layout, "hp_total": hp_expected,
-		"leaks": g.escaped_count, "leak_hp": g.escaped_hp, "damage": damage, "towers": measured,
+		"path_world": Array(g.ground_path).map(func(p): return [p.x, p.y]),
+		"leaks": g.escaped_count, "leak_hp": g.escaped_hp, "remaining_hp": remaining_hp, "damage": damage, "towers": measured,
 		"hp_spawned": g.spawned_hp, "spawned": g.spawned_count, "idle_speed_factor": g.idle_speed_factor(),
-		"slow_target_seconds": slow_seconds, "sim_seconds": elapsed, "validation_errors": errors}
-	print("ERGEBNIS ", JSON.stringify(result))
-	for error in errors:
-		printerr("FAIL ", error)
+		"slow_target_seconds": slow_seconds, "armor_reduction_target_seconds": armor_seconds,
+		"min_effective_armor": min_armor, "sim_seconds": elapsed, "stationary_probe": stationary, "validation_errors": errors}
 	g.queue_free()
 	await get_tree().process_frame
-	get_tree().quit(0 if errors.is_empty() else 1)
+	return result

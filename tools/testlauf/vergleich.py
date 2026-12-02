@@ -24,6 +24,8 @@ from pathlib import Path
 
 FELDER_STAND = ("rev", "rev_dirty", "daten", "code", "bot")
 LAUF_METADATEN = set(FELDER_STAND) | {"log", "label", "echtzeit_s", "szenario"}
+B3_STAND = ("b3_catalog", "b3_runner", "b3_catalog_version")
+LAUF_METADATEN.update(B3_STAND)
 
 
 def spielergebnis(r):
@@ -91,10 +93,24 @@ def main():
     b, dop_b, st_b = lesen(pos[1])
     b3_only = bool(a or b) and all(r.get("b3") for r in [*a.values(), *b.values()] if ende(r) != "abbruch")
     gleich_stand = st_a == st_b and len(st_a) == 1
+    b3_a = {tuple(str(r.get(f, "?")) for f in B3_STAND) for r in a.values() if r.get("b3")}
+    b3_b = {tuple(str(r.get(f, "?")) for f in B3_STAND) for r in b.values() if r.get("b3")}
+    b3_hashes = any(r.get("b3_catalog") for r in [*a.values(), *b.values()])
+    if b3_hashes:
+        gleich_stand = gleich_stand and b3_a == b3_b
     out = ["# Testlauf-Vergleich" + (" (Wiederholbarkeit: gleicher Stand)" if gleich_stand else ""), ""]
     out.append("- Vorher: `%s`, %d Läufe; %s" % (pos[0], len(a), "; ".join(stand_txt(s) for s in st_a)))
     out.append("- Nachher: `%s`, %d Läufe; %s" % (pos[1], len(b), "; ".join(stand_txt(s) for s in st_b)))
     probleme = 0
+    if b3_hashes:
+        for name, hashes in (("vorher", b3_a), ("nachher", b3_b)):
+            out.append(f"- B3 {name}: " + "; ".join(f"Katalog {h[0]}, Runner {h[1]}, Version {h[2]}" for h in sorted(hashes)))
+            if len(hashes) != 1 or any("?" in h for h in hashes):
+                probleme += 1
+                out.append(f"- **Achtung:** {name}: B3-Fingerabdrücke fehlen oder sind gemischt.")
+        if {h[0] for h in b3_a} != {h[0] for h in b3_b}:
+            probleme += 1
+            out.append("- **Achtung:** B3-Katalog verschieden; kein unveränderter Versuchsplan.")
     for name, st in (("vorher", st_a), ("nachher", st_b)):
         if len(st) > 1:
             probleme += 1
