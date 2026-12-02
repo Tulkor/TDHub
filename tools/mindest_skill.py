@@ -86,7 +86,9 @@ def bisektion(a, modus, diff, asc, log):
         res = probe(a, modus, diff, asc, s)
         ok = sum(1 for d in res if erreicht(d, ziel))
         wellen = sorted(int(d["welle"]) for d in res)
-        geschafft = bool(res) and ok >= quote * len(res)
+        # Nenner sind die geplanten Seeds: abgebrochene Partien machen eine Probe nicht leichter
+        geplant = len([x for x in a["seeds"].split(",") if x.strip()])
+        geschafft = bool(res) and ok >= quote * max(geplant, len(res))
         proben[s] = {"skill": s, "geschafft": geschafft, "treffer": ok, "partien": len(res), "wellen": wellen,
                      "von": int(res[0]["wellen"]) if res else 0}
         log.write(json.dumps(dict(proben[s], **a["_meta"], modus=modus, schwierigkeit=diff, aufstieg=asc,
