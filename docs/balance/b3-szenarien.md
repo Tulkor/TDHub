@@ -216,6 +216,6 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 
 **Warum:** Unterstützer nach ihrem Beitrag im vollständigen Build bewerten und faire Auswahlvergleiche von künstlichen Kontrollmessungen unterscheiden.
 
-**Geprüft:** Datenreferenzen und Geometrie des Entwurfs statisch; keine gemessenen Balance-Ergebnisse. Die vorgeschlagenen Parameter benötigen vor dem Setzen von Balance-Grenzwerten eine Pilotmessung.
+**Geprüft:** Datenreferenzen und Geometrie des Entwurfs statisch; anschließend S01/S02/S05/S08 auf der Geraden mit acht Seeds: 136 Läufe ohne technische Fehler oder Zeitlimits. Vier S08-Fälle erneut gespielt und über B2 verglichen: alle Simulationsfelder identisch. Messdaten, Grenzen und nächste Aufgaben stehen in [B1–B3-Übergabe](b1-b3-uebergabe.md).
 
-**Offen:** Vollständige Auswertung der Pilotläufe, weitere Layouts/Kontrollen, S03/S04/S06/S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.
+**Offen:** Vertiefte Auswertung und Kalibrierung der Pilotprofile, weitere Layouts/Kontrollen, S03/S04/S06/S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.
