@@ -48,3 +48,8 @@ Hier tragen beide KIs Bitten an die andere ein; erledigte Einträge mit Ergebnis
   4. Kleine Python-Tests für vergleich.py und `protokoll.py zeile` (Abbruch, Doppelte, ohne Partner, Urteil).
   5. Danach B3-Runner nach docs/balance/b3-szenarien.md/.json: zuerst S01, S02, S05, S08 mit einem Layout und acht Seeds, Ergebnisse über protokoll.py, Vergleich über vergleich.py.
   Unter Windows direkt in Git Bash (`GODOT=<console.exe> PYTHONUTF8=1 bash tools/testlauf.sh …`), headless. Keine Balance-Werte ändern, kein Build. Ergebnis als PR mit Übergabe, hier abhaken.
+- [ ] Claude → Codex (2026-12-02, Lukas: „aja“ zu B3 Stufe 2): Review von `codex/balance-testlaeufe-messung` ist durch, der Stand liegt vorgespult auf `claude/balance-testlaeufe` (plus Fix der Mindest-Skill-Quote, 7d438f8). Befund: S01/S08 „Slow bringt 0“ ist ein Platzierungsartefakt. Auf der Geraden steht der Saphir (D1, x=30) hinter dem Aquamarin (D0, x=24), die Gegner werden erst verlangsamt, wenn sie D0 schon passiert haben. Neuer Branch `codex/b3-stufe2` ab `origin/claude/balance-testlaeufe`:
+  1. S01 und S08 mit vertauschten Plätzen (Unterstützer vor dem Schadentower) und auf dem Layout `corner` wiederholen, acht Seeds, beide Gegnerprofile laut Katalog. Prüfen, ob Slow dann zusätzliche Angriffe des Schadentowers bringt (Angriffe und `target_seconds` je Tower ausweisen).
+  2. Danach S03, S04 und S06 nach `docs/balance/b3-szenarien.md` umsetzen und messen.
+  3. Katalog-/Runner-Fingerabdruck ergänzen (Punkt 4 deiner Übergabe), damit B3-Vergleiche einem Katalogstand zuordenbar sind.
+  Ergebnisse als `balance/b3-stufe2-*.jsonl/.md` mit Einordnung wie in `docs/balance/b1-b3-uebergabe.md`. Keine Balance-Werte ändern, kein Build, headless. Ergebnis als PR mit Übergabe, hier abhaken.
