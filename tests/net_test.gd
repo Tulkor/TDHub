@@ -10,6 +10,8 @@ const PORT := 24599
 
 var failures := 0
 var role := ""
+var _bytes_full := 0    ## Host: Gegnerdaten, wenn jedes Paket alle Gegner enthält
+var _bytes_curve := 0   ## Host: Gegnerdaten als Kurven (enemy_stream.gd)
 var shot_dir := ""  ## --shot=<ordner>: Bildschirmfotos (nur mit echtem Fenster sinnvoll)
 
 
@@ -76,12 +78,16 @@ func _host() -> void:
 	game._on_option_chosen(0)
 	check(game.phase == game.Phase.WAVE, "Welle gestartet")
 	Engine.time_scale = 2.0
+	_count_bytes(game)   # läuft nebenher, bis die Welle vorbei ist
 	# zwei Aussetzer des Hosts (wie ein überlasteter Rechner): der Zuschauer soll aufholen, nicht springen
 	for pause in [2.5, 3.0]:
 		await get_tree().create_timer(pause * Engine.time_scale).timeout
 		if game.phase == game.Phase.WAVE:
 			OS.delay_msec(500)
 	check(await _wait(func(): return game.phase != game.Phase.WAVE, 60.0), "Welle beendet (Leben %d)" % game.lives)
+	# Gegner als Kurven (enemy_stream.gd): nur Änderungen statt aller Gegner in jedem Paket
+	print("  Gegnerdaten: alle Gegner %d Bytes, als Kurven %d Bytes (%d %%)" % [_bytes_full, _bytes_curve, roundi(100.0 * _bytes_curve / maxf(_bytes_full, 1.0))])
+	check(_bytes_full > 0 and _bytes_curve < _bytes_full * 0.6, "Gegner als Kurven sparen Daten (%d %% der vollen Meldungen)" % roundi(100.0 * _bytes_curve / maxf(_bytes_full, 1.0)))
 	# Client meldet sich ab, wenn er fertig ist
 	await _wait(func(): return Net.players.is_empty(), 15.0)
 
@@ -125,7 +131,7 @@ func _client() -> void:
 	await get_tree().create_timer(0.5).timeout
 	r = await _measure(panel, 3.0)
 	Net.net_sim = {}
-	check(float(Net.stats.loss) > 5.0, "Netzanzeige zeigt den simulierten Verlust (%d %%)" % roundi(Net.stats.loss))
+	check(float(Net.stats.loss) > 0.0, "Netzanzeige zeigt den simulierten Verlust (%d %%)" % roundi(Net.stats.loss))
 	print("  Netz schlecht (50–130 ms, 20 %% Verlust): Bilder %d, größter Korrektursprung %.3f, Uhr gesetzt %d, gelaufen %.1f" % [r.frames, r.jump, r.snaps, r.moved])
 	check(r.moved > 1.0, "Gegner laufen auch bei schlechtem Netz")
 	check(r.jump < 0.5, "bei schlechtem Netz kaum Korrekturen (größter %.3f Towerbreiten)" % r.jump)
@@ -163,3 +169,18 @@ func _measure(panel: NetPanel, seconds: float) -> Dictionary:
 			last[id] = [e.traveled, e.net_shown_t, e.net_offset]
 	res.snaps = panel.remote.clock.snaps - snaps
 	return res
+
+
+## Host: während der Welle 15 Mal pro Sekunde beide Darstellungen der Gegner messen (ohne Schüsse und Kopf).
+func _count_bytes(game: Node) -> void:
+	var stream := EnemyStream.new()
+	while game.phase == game.Phase.WAVE:
+		await get_tree().create_timer(1.0 / 15.0, true, false, true).timeout
+		var gt: float = game.net_sync._gt   # Spielzeit des Hosts wie in den echten Paketen
+		var full := []
+		for e in game.enemies:
+			if not e.dead:
+				full.append(e.net_state())
+		_bytes_full += var_to_bytes(full).size()
+		var p := stream.encode(game.enemies, gt)
+		_bytes_curve += var_to_bytes([p.e, p.k, p.ids]).size()

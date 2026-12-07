@@ -4,7 +4,7 @@ extends Node
 ## zu Beginn jeder Bauphase einen Spielstand (zum Wiedereinsteigen) und schickt,
 ## solange jemand zuschaut, den Abzug des Felds an die Zuschauer:
 ##   Map einmal pro Zuschauer, Feld (Tower, Steine, Wege, Werte) bei jeder Änderung,
-##   Gegner und Schüsse etwa 15 Mal pro Sekunde. Der Zuschauer lässt die Gegner dazwischen
+##   Gegner und Schüsse etwa 15 Mal pro Sekunde, Gegner als Kurven (nur Änderungen, enemy_stream.gd). Der Zuschauer lässt die Gegner dazwischen
 ##   selbst weiterlaufen (enemy.gd → _remote_step).
 
 const STATUS_INTERVAL := 0.25
@@ -24,6 +24,8 @@ var _sent_enemies := true   ## beim Start einmal leer schicken (Neustart mitten 
 var _beams: Array = []
 var _last_phase := -1
 var _seq := 0   ## fortlaufende Nummer der Gegnermeldungen (Verlust-Anzeige, net.gd)
+## Gegner als Kurven, nur Änderungen (enemy_stream.gd)
+var stream := EnemyStream.new()
 var _gt := 0.0   ## eigene Spielzeit, Zeitstempel der Gegnermeldungen (remote_field.gd → playback_time)
 
 
@@ -88,18 +90,17 @@ func _process(delta: float) -> void:
 	_enemy_timer -= dt
 	if _enemy_timer <= 0.0:
 		_enemy_timer = ENEMY_INTERVAL
-		var list := []
-		for e in game.enemies:
-			if not e.dead:
-				list.append(e.net_state())
+		if not fresh.is_empty():
+			stream.reset()   # neue Zuschauer brauchen alle Gegner vollständig
+		var packet := stream.encode(game.enemies, _gt)
 		# nach dem letzten Gegner einmal leer schicken, damit der Zuschauer aufräumt
-		if not list.is_empty() or not _beams.is_empty() or _sent_enemies:
-			var packet := {"ts": Engine.time_scale, "gt": _gt, "n": _seq, "e": list, "b": _beams}
+		if not packet.ids.is_empty() or not _beams.is_empty() or _sent_enemies:
+			packet.merge({"ts": Engine.time_scale, "gt": _gt, "n": _seq, "b": _beams})
 			for p in Net.watchers:
 				Net.send_enemies(p, packet)
 			_seq += 1
 			_beams = []
-		_sent_enemies = not list.is_empty()
+		_sent_enemies = not packet.ids.is_empty()
 
 
 ## Kurzer Stand für die Spielerliste.
