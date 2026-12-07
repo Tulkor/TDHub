@@ -60,7 +60,7 @@ func _ready() -> void:
 	get_tree().quit(0 if result.validation_errors.is_empty() else 1)
 
 
-func _run(spec: Dictionary) -> Dictionary:
+func _create_game(spec: Dictionary) -> MeasuredGame:
 	Session.skip_setup = true
 	Session.difficulty = 1
 	Session.score_mode = false
@@ -71,7 +71,6 @@ func _run(spec: Dictionary) -> Dictionary:
 	Session.speed = 1.0
 	Session.game_kind = "gemtd"
 	seed(int(spec.seed))
-	var stationary := bool(spec.get("stationary_probe", false))
 	var layout: Dictionary = spec.layout
 	var points: Array = layout.path
 	var map_id := "b3_" + str(spec.layout_name)
@@ -81,9 +80,14 @@ func _run(spec: Dictionary) -> Dictionary:
 		"lives": 1000000, "start_gold": 0, "variance": {"random_rocks": 0}, "marker_radius": 0})
 	var g := MeasuredGame.new()
 	g.process_mode = Node.PROCESS_MODE_DISABLED
-	g.stationary = stationary
+	g.stationary = bool(spec.get("stationary_probe", false))
 	add_child(g)
 	g.rng.seed = int(spec.seed)
+	return g
+
+
+func _place_towers(g: MeasuredGame, spec: Dictionary) -> Dictionary:
+	var layout: Dictionary = spec.layout
 	var towers := {}
 	for xy in layout.get("rocks", []):
 		var anchor := Vector2i(int(xy[0]), int(xy[1]))
@@ -109,9 +113,11 @@ func _run(spec: Dictionary) -> Dictionary:
 		t.cooldown_left = 0.0
 		g._register(t)
 		towers[slot] = t
-	g._update_paths()
-	g._update_auras()
-	var errors: Array = []
+	return towers
+
+
+func _validate_path(g: MeasuredGame, layout: Dictionary, errors: Array) -> void:
+	var points: Array = layout.path
 	var expected_cells := 1
 	var expected_way: Array = layout.get("weg", [])
 	if not expected_way.is_empty():
@@ -130,6 +136,9 @@ func _run(spec: Dictionary) -> Dictionary:
 	for xy in points:
 		if not g.ground_path.has(Board3D.cell_center(Vector2i(int(xy[0]), int(xy[1])))):
 			errors.append("Wegpunkt fehlt im tatsächlichen Pfad")
+
+
+func _validate_auras(spec: Dictionary, towers: Dictionary, errors: Array) -> void:
 	if str(spec.scenario) == "S05":
 		var expected := 0.2
 		if spec.remove.has("S0"):
@@ -143,6 +152,54 @@ func _run(spec: Dictionary) -> Dictionary:
 		for slot in ["D0", "D1"]:
 			if not is_equal_approx(towers[slot].speed_bonus, speed_expected) or not is_equal_approx(towers[slot].damage_bonus, damage_expected):
 				errors.append("Empfänger-Aurawerte stimmen nicht: " + slot)
+
+
+func _measure_towers(g: MeasuredGame, spec: Dictionary, towers: Dictionary,
+		live_in_range: Dictionary, has_target: Dictionary, errors: Array) -> Dictionary:
+	var measured := {}
+	for slot in towers:
+		var t = towers[slot]
+		var path_in_range := 0
+		for p in g.ground_path:
+			if p.distance_to(t.pos) <= t.range_cells():
+				path_in_range += 1
+		measured[slot] = {"tower": str(spec.build[slot]), "damage": t.total_damage, "attacks": t.attacks,
+			"target_seconds": float(live_in_range.get(slot, 0.0)), "has_target_seconds": float(has_target.get(slot, 0.0)),
+			"speed_bonus": t.speed_bonus, "damage_bonus": t.damage_bonus, "cooldown": t.cooldown(),
+			"nominal_rate_ratio": (1.0 + t.damage_bonus) * float(t.stats.get("cooldown", 1.0)) / t.cooldown(),
+			"position_world": [t.pos.x, t.pos.y], "level": t.lvl,
+			"range_world": t.range_cells(), "ground_path_cells_in_range": path_in_range}
+		measured[slot].merge(t.measurement())
+		if t.total_damage > 0.0 and t.hit_metric_supported() and t.positive_hit_contacts == 0:
+			errors.append("Schaden ohne beobachteten positiven Treffer: " + slot)
+		if str(spec.scenario) == "S01b" and not t.hit_metric_supported():
+			errors.append("Nicht unterstützter Schadenspfad für AoE-Zählung: " + slot)
+		if str(spec.scenario) == "S01b":
+			if t.off_cycle_hit_contacts != 0:
+				errors.append("Treffer außerhalb eines unmittelbaren Schusszyklus: " + slot)
+			var limit := int(spec.profile.count)
+			if t.tower_id == "topaz":
+				limit = mini(limit, int(t.ability("multishot").targets))
+			for count in t.damaged_targets_per_cycle:
+				if int(count) > limit:
+					errors.append("Mehr getroffene Ziele als mechanisch möglich: " + slot)
+					break
+		if t.lvl != 0:
+			errors.append("Kampfprogression war nicht eingefroren")
+	return measured
+
+
+func _run(spec: Dictionary) -> Dictionary:
+	var stationary := bool(spec.get("stationary_probe", false))
+	var layout: Dictionary = spec.layout
+	var map_id := "b3_" + str(spec.layout_name)
+	var g := _create_game(spec)
+	var towers := _place_towers(g, spec)
+	g._update_paths()
+	g._update_auras()
+	var errors: Array = []
+	_validate_path(g, layout, errors)
+	_validate_auras(spec, towers, errors)
 	var group: Dictionary = spec.profile.duplicate(true)
 	g.waves = [{"groups": [group]}]
 	g.wave_index = 0
@@ -188,38 +245,10 @@ func _run(spec: Dictionary) -> Dictionary:
 		if ticks % 120 == 0:
 			await get_tree().process_frame
 	var timed_out := not stationary and (not g.spawn_queue.is_empty() or not g.enemies.is_empty())
+	var measured := _measure_towers(g, spec, towers, live_in_range, has_target, errors)
 	var damage := 0.0
-	var measured := {}
 	for slot in towers:
-		var t = towers[slot]
-		damage += t.total_damage
-		var path_in_range := 0
-		for p in g.ground_path:
-			if p.distance_to(t.pos) <= t.range_cells():
-				path_in_range += 1
-		measured[slot] = {"tower": str(spec.build[slot]), "damage": t.total_damage, "attacks": t.attacks,
-			"target_seconds": float(live_in_range.get(slot, 0.0)), "has_target_seconds": float(has_target.get(slot, 0.0)),
-			"speed_bonus": t.speed_bonus, "damage_bonus": t.damage_bonus, "cooldown": t.cooldown(),
-			"nominal_rate_ratio": (1.0 + t.damage_bonus) * float(t.stats.get("cooldown", 1.0)) / t.cooldown(),
-			"position_world": [t.pos.x, t.pos.y], "level": t.lvl,
-			"range_world": t.range_cells(), "ground_path_cells_in_range": path_in_range}
-		measured[slot].merge(t.measurement())
-		if t.total_damage > 0.0 and t.hit_metric_supported() and t.positive_hit_contacts == 0:
-			errors.append("Schaden ohne beobachteten positiven Treffer: " + slot)
-		if str(spec.scenario) == "S01b" and not t.hit_metric_supported():
-			errors.append("Nicht unterstützter Schadenspfad für AoE-Zählung: " + slot)
-		if str(spec.scenario) == "S01b":
-			if t.off_cycle_hit_contacts != 0:
-				errors.append("Treffer außerhalb eines unmittelbaren Schusszyklus: " + slot)
-			var limit := int(group.count)
-			if t.tower_id == "topaz":
-				limit = mini(limit, int(t.ability("multishot").targets))
-			for count in t.damaged_targets_per_cycle:
-				if int(count) > limit:
-					errors.append("Mehr getroffene Ziele als mechanisch möglich: " + slot)
-					break
-		if t.lvl != 0:
-			errors.append("Kampfprogression war nicht eingefroren")
+		damage += towers[slot].total_damage
 	var remaining_hp := 0.0
 	for e in g.enemies:
 		if not e.dead:

@@ -94,6 +94,8 @@ Vor der Vollmessung wurden 42 Maze-Kombinationen, 84 Gerade-/Ecke-Kombinationen 
 
 ## Grenzen und nächste Aufgaben
 
+Nachtrag zur Wartbarkeit (7. Dezember 2026): Auf Branch `codex/b3-refactor` sind Versuchsplanung und Ausführung getrennt, Fixture-Phasen als eigene Funktionen benannt und die Seed-Paarung sowie der optionale Ratenbericht zentralisiert. Die historischen Messdateien bleiben unverändert. Der Vorher-/Nachher-Abgleich ergibt 1696 identische Versuchspläne, identische vollständige Berichte für Stufe 2 und 3, 126/126 identische Stufe-3-Simulationen und 69/69 Stufe-2-Fälle mit identischen bisherigen Simulationsfeldern einschließlich Ratenprobe. Der Runner-Fingerabdruck ändert sich durch die neue Struktur und erfasst auch `b3_plan.py`; dies ist ein Refactoring, keine neue Balance-Messreihe.
+
 1. Beobachtungen zu mehr Treffern und zugleich mehr Durchbrüchen über individuelle Rest-HP und Trefferverläufe aufschlüsseln. Die vorhandenen Summen und Eintrittsabstände allein beweisen noch keine vollständige Ursache.
 2. Sättigung beachten: Wenn alle Gegner sterben, ist der effektive Schaden durch die gespawnten HP begrenzt. Vorab festgelegte Druckstufen oder Reservemessungen für beide Varianten gemeinsam ergänzen; keine Profile nachträglich so ändern, dass ein gewünschtes Ergebnis entsteht.
 3. Die Auswahlfragen gelten für die festgelegten Tower-Angebote und Aufstellungen. Verfügbarkeit, Wirtschaft und menschliche Entscheidungen einer vollständigen Partie werden nicht simuliert.
