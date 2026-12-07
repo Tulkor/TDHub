@@ -1,0 +1,83 @@
+{
+  "scenario": "S01",
+  "case": 0,
+  "variant": "control_0",
+  "build": {
+    "D0": "aquamarine:2",
+    "D1": "sapphire:2"
+  },
+  "remove": {
+    "D1": [
+      "slow"
+    ]
+  },
+  "profile_name": "diagnostic_sparse_count_1",
+  "profile": {
+    "enemy": "rockmen",
+    "count": 1,
+    "interval": 1.5,
+    "hp": 800,
+    "speed": 2.15,
+    "armor": 0,
+    "armor_type": "fortified",
+    "spell_factor": 1,
+    "bounty": 2
+  },
+  "layout_name": "straight",
+  "permutation": "original",
+  "layout": {
+    "size": [
+      80,
+      64
+    ],
+    "path": [
+      [
+        4,
+        20
+      ],
+      [
+        72,
+        20
+      ]
+    ],
+    "slots": {
+      "D0": [
+        24,
+        16
+      ],
+      "D1": [
+        30,
+        16
+      ],
+      "D2": [
+        36,
+        16
+      ],
+      "S0": [
+        28,
+        16
+      ],
+      "S1": [
+        34,
+        12
+      ],
+      "I0": [
+        26,
+        24
+      ],
+      "I1": [
+        32,
+        24
+      ],
+      "I2": [
+        38,
+        24
+      ]
+    }
+  },
+  "seed": 1,
+  "comparison": "diagnostic_single_enemy",
+  "recipe": "",
+  "ingredients": [],
+  "stufe2": true
+}

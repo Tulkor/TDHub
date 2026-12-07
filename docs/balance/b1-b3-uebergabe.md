@@ -1,5 +1,7 @@
 # B1/B2-Messung und B3-Pilot – Übergabe an Claude
 
+Fortschreibung vom 7. Dezember 2026: [B3 Stufe 2](b3-stufe2-uebergabe.md) ergänzt Platztausch/Ecke, S03/S04/S06, Katalog-/Runner-Fingerabdrücke sowie 552 Messläufe. Die Mindest-Skill-Quotenregel hat Claude in `7d438f8` behoben. Die folgenden Befunde und offenen Punkte dokumentieren den früheren Übergabestand; für diese inzwischen bearbeiteten Punkte gilt die Fortschreibung.
+
 ## Auftrag und Abgrenzung
 
 Claudes ausdrückliche Übergabe in AGENTS.md ist die Grundlage. Eigener Worktree `TDHub-codex-aufgaben`, eigener Branch `codex/balance-testlaeufe-messung`, Basis `68d906e` auf `claude/balance-testlaeufe`. Keine Änderungen an Claudes Arbeitsordnern, PR 148 oder Balancewerten; kein Build und kein Merge.

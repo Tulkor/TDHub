@@ -234,4 +234,6 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 
 **Geprüft:** Datenreferenzen und Geometrie des Entwurfs statisch; anschließend S01/S02/S05/S08 auf der Geraden mit acht Seeds: 136 Läufe ohne technische Fehler oder Zeitlimits. Vier S08-Fälle erneut gespielt und über B2 verglichen: alle Simulationsfelder identisch. Messdaten, Grenzen und nächste Aufgaben stehen in [B1–B3-Übergabe](b1-b3-uebergabe.md).
 
-**Offen:** Vertiefte Auswertung und Kalibrierung der Pilotprofile, weitere Layouts/Kontrollen, S03/S04/S06/S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.
+**Stufe 2:** S01/S08 mit Platztausch/Ecke sowie S03/S04/S06 gemessen: 552 fehlerfreie Läufe und 69/69 identische Wiederholungen. Befunde, Herkunft, Grenzen und weitere Aufgaben: [Übergabe Stufe 2](b3-stufe2-uebergabe.md).
+
+**Offen:** Kalibrierung der Profile, weitere Empfängerzahlen und räumliche Kontrollen, S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.
