@@ -136,7 +136,7 @@ func _client() -> void:
 func _measure(panel: NetPanel, seconds: float) -> Dictionary:
 	var last := {}   # id -> [gezeigte Strecke, gezeigte Spielzeit]
 	var res := {"frames": 0, "jump": 0.0, "moved": 0.0, "snaps": 0}
-	var snaps: int = panel.remote.clock_snaps
+	var snaps: int = panel.remote.clock.snaps
 	var end := Time.get_ticks_msec() + int(seconds * 1000)
 	while Time.get_ticks_msec() < end:
 		await get_tree().process_frame
@@ -156,5 +156,5 @@ func _measure(panel: NetPanel, seconds: float) -> Dictionary:
 				res.jump = maxf(res.jump, maxf(absf(e.traveled - last[id][0] - course) - catch_up, 0.0))
 				res.moved += maxf(e.traveled - last[id][0], 0.0)
 			last[id] = [e.traveled, e.net_shown_t, e.net_offset]
-	res.snaps = panel.remote.clock_snaps - snaps
+	res.snaps = panel.remote.clock.snaps - snaps
 	return res

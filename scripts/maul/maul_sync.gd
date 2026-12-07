@@ -6,7 +6,8 @@ extends Node
 ##                Stand (Phase, Level, Spieler, Tower …) sofort bei jeder Änderung, sonst einmal pro Sekunde;
 ##                Gegner, Einheiten und Schüsse etwa 15 Mal pro Sekunde.
 ##   Mitspieler:  game.mirror ist an, game.submit() schickt Befehle hierher und weiter an den Host. Gegner und
-##                Einheiten gleiten zur gemeldeten Stelle (maul_enemy.gd, maul_unit.gd), Tower schießen nicht.
+##                Einheiten stehen leicht verzögert zwischen zwei Meldungen (Zeitstempel "gt" = Spielzeit des Hosts,
+##                clock → net_clock.gd, je Objekt net_track.gd), Tower schießen nicht.
 ## XP gehören dem Rechner des Spielers: der Mitspieler meldet sie mit der Filialwahl, der Host rechnet sie
 ## nach jedem Level weiter, der Mitspieler speichert, was zurückkommt.
 
@@ -34,9 +35,14 @@ var _enemy_timer := 0.0
 var _sent_enemies := true
 var _got_state := false
 var _note_seen := 0
+var _gt := 0.0   ## Host: eigene Spielzeit, Zeitstempel der Gegnermeldungen
+## Mitspieler: Abspieluhr für Gegner und Einheiten
+var clock := NetClock.new()
 
 
 func _ready() -> void:
+	# nach Gegnern und Einheiten: die Meldung passt dann zur Spielzeit dieses Bilds
+	process_priority = 100
 	if host:
 		Net.coop_command.connect(_on_net_command)
 		Net.coop_ready.connect(func(peer): Net.send_coop_state(peer, snapshot()))
@@ -53,7 +59,9 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	if not host:
+		_drop_gone()
 		return
+	_gt += delta
 	var dt := delta / maxf(Engine.time_scale, 0.01)
 	_check_timer -= dt
 	_state_timer -= dt
@@ -156,7 +164,7 @@ func enemy_packet() -> Dictionary:
 	var units := []
 	for u in game.units:
 		units.append(u.net_state())
-	var p := {"e": list, "u": units, "b": _beams, "q": _queue_left()}
+	var p := {"e": list, "u": units, "b": _beams, "q": _queue_left(), "gt": _gt, "ts": Engine.time_scale}
 	_beams = []
 	return p
 
@@ -316,6 +324,8 @@ func apply_state(s: Dictionary) -> void:
 ## Gegner, Einheiten und Schüsse vom Host.
 func apply_enemies(packet: Dictionary) -> void:
 	var g := game
+	var gt := clock.note(packet)
+	clock.time_scale = float(packet.get("ts", Engine.time_scale))
 	var seen := {}
 	if g.phase == MaulGame.Phase.WAVE:
 		for s in packet.get("e", []):
@@ -329,6 +339,7 @@ func apply_enemies(packet: Dictionary) -> void:
 				e.net_id = id
 				e.invisible = flags & 4 != 0
 				e.ghost = flags & 8 != 0
+				e.net_clock = clock
 				g.board.add_child(e)
 				var def := {"id": "", "flying": flags & 1 != 0, "boss": flags & 2 != 0, "color": "#" + str(s[6])}
 				var o := {"hp": float(s[4]), "size": float(s[7]), "armor_type": str(s[8])}
@@ -339,16 +350,20 @@ func apply_enemies(packet: Dictionary) -> void:
 			if s.size() > 9:
 				e.apply_status_flags(int(s[9]))
 			e.net_pos = at
+			if gt >= 0.0:
+				e.net_track.add(gt, at)
 			e.net_bar = int(s[5]) & 16 != 0
 			e.max_hp = float(s[4])
 			e.hp = float(s[3])
+	# Nicht mehr gemeldete Gegner erst entfernen, wenn die Anzeige ihre Zeit erreicht hat (_drop_gone)
 	for id in enemies.keys():
 		if not seen.has(id):
-			g.enemies.erase(enemies[id])
-			if g.selected_enemy == enemies[id]:
-				g.selected_enemy = null
-			enemies[id].queue_free()
-			enemies.erase(id)
+			var e: MaulEnemy = enemies[id]
+			if g.phase != MaulGame.Phase.WAVE or gt < 0.0:
+				_drop_enemy(id)
+			elif e.net_track.gone_t < 0.0:
+				e.net_track.gone_t = gt
+	_drop_gone()
 	# Einheiten
 	var useen := {}
 	for d in packet.get("u", []):
@@ -362,7 +377,8 @@ func apply_enemies(packet: Dictionary) -> void:
 			g.board.add_child(u)
 			u.setup(g, str(d[1]), int(d[10]), Vector2(float(d[2]), float(d[3])))
 			g.units.append(u)
-		u.apply_net(d)
+		u.net_clock = clock
+		u.apply_net(d, gt)
 	for u in g.units.duplicate():
 		if not useen.has(u.net_id):
 			g.remove_unit(u)
@@ -370,6 +386,23 @@ func apply_enemies(packet: Dictionary) -> void:
 	g.spawn_queue = [[0, q]] if q > 0 else []
 	for b in packet.get("b", []):
 		g.effects.add_beam(b[0], b[1], b[2], str(b[3]) if b.size() > 3 else "")
+
+
+func _drop_enemy(id: int) -> void:
+	game.enemies.erase(enemies[id])
+	if game.selected_enemy == enemies[id]:
+		game.selected_enemy = null
+	enemies[id].queue_free()
+	enemies.erase(id)
+
+
+## Abgemeldete Gegner entfernen, sobald die Abspieluhr ihre Zeit erreicht hat.
+func _drop_gone() -> void:
+	var t := clock.time()
+	for id in enemies.keys():
+		var gone: float = enemies[id].net_track.gone_t
+		if gone >= 0.0 and t >= gone:
+			_drop_enemy(id)
 
 
 func _clear_enemies() -> void:

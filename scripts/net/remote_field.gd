@@ -6,18 +6,7 @@ extends Node3D
 
 var peer := 0
 var time_scale := 1.0   ## Spieltempo des Mitspielers
-## Anzeigeverzögerung in echten Sekunden: etwa zwei Gegnerpakete (15 pro Sekunde), damit fast immer eine
-## neuere Meldung da ist, zu der hin gerechnet werden kann (Gaffer on Games: zwei verlorene Pakete überbrücken).
-const DELAY := 0.15
-## Weicht die Abspieluhr mehr als so viele echte Sekunden vom Ziel ab, wird sie gesetzt statt nachgezogen.
-const SNAP := 0.75
-## So stark darf die Abspieluhr schneller oder langsamer laufen, um aufzuholen (Zeitdehnung wie bei Overwatch).
-const MAX_DILATION := 0.1
-var _latest_gt := -1.0      ## neueste Spielzeit des Mitspielers aus einer Meldung
-var _latest_at := 0         ## Ortszeit (µs), als sie ankam
-var _clock := -1.0          ## Abspielzeit in Spielzeit des Mitspielers
-var _clock_frame := -1
-var clock_snaps := 0        ## wie oft die Abspieluhr gesetzt werden musste (Netz-Test)
+var clock := NetClock.new()   ## Abspieluhr der Gegner (net_clock.gd)
 var map: MapData
 var map_id := 0
 var field: Dictionary = {}
@@ -94,35 +83,13 @@ func apply_field(f: Dictionary) -> void:
 
 ## Spielzeit des Mitspielers aus einer Gegnermeldung merken (-1 = Meldung ohne Spielzeit).
 func note_packet(packet: Dictionary) -> float:
-	if not packet.has("gt"):
-		return -1.0
-	var gt := float(packet.gt)
-	if gt > _latest_gt:
-		_latest_gt = gt
-		_latest_at = Time.get_ticks_usec()
-	return gt
+	return clock.note(packet)
 
 
-## Spielzeit des Mitspielers, die gerade gezeigt wird: DELAY hinter seiner geschätzten Jetztzeit. Die Uhr
-## läuft mit dem Spieltempo des Mitspielers und gleicht Schwankungen sanft aus (höchstens MAX_DILATION
-## schneller oder langsamer). Einmal pro Bild weitergestellt. -1 = noch keine Meldung.
+## Spielzeit des Mitspielers, die gerade gezeigt wird (net_clock.gd). -1 = noch keine Meldung.
 func playback_time() -> float:
-	var frame := Engine.get_process_frames()
-	if frame == _clock_frame or _latest_gt < 0.0:
-		return _clock
-	_clock_frame = frame
-	var ts := maxf(time_scale, 0.01)
-	var real_dt := get_process_delta_time() / maxf(Engine.time_scale, 0.01) if is_inside_tree() else 0.0
-	var since := float(Time.get_ticks_usec() - _latest_at) / 1000000.0
-	var target := _latest_gt + (since - DELAY) * ts
-	if _clock < 0.0 or absf(target - _clock) > SNAP * ts:
-		if _clock >= 0.0:
-			clock_snaps += 1
-		_clock = target
-		return _clock
-	var rate := clampf(1.0 + (target - _clock) / ts * 2.0, 1.0 - MAX_DILATION, 1.0 + MAX_DILATION)
-	_clock += real_dt * ts * rate
-	return _clock
+	clock.time_scale = time_scale
+	return clock.time()
 
 
 ## Gegner, die der Mitspieler nicht mehr meldet, erst entfernen, wenn die Anzeige dort angekommen ist.

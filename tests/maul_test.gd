@@ -339,6 +339,28 @@ func _coop_tests() -> void:
 	pump.call()
 	check(client.phase == MaulGame.Phase.WAVE and client.level == 1, "Mitspieler sieht Level 1")
 	check(client.enemies.size() == host.enemies.size() and client.enemies.size() > 0, "Gegner gespiegelt: %d" % client.enemies.size())
+	# Anzeige beim Mitspieler: zwischen zwei Meldungen mit Spielzeit des Hosts (net_track.gd), kein Ruckeln
+	var max_step := 0.0
+	var last := {}
+	for i in 90:
+		await get_tree().process_frame
+		if i % 4 == 0:
+			client.sync.apply_enemies(_wire(host.sync.enemy_packet()))
+		for e in client.enemies:
+			if last.has(e) and is_instance_valid(e):
+				var d: float = e.pos.distance_to(last[e])
+				if d < 3.0:   # größer: Teleport zum nächsten Abschnitt
+					max_step = maxf(max_step, d)
+			last[e] = e.pos
+	var tracked: Array = client.enemies.filter(func(e): return e.net_track.samples.size() >= 2)
+	check(not tracked.is_empty() and client.sync.clock.time() > 0.0, "Mitspieler: Gegner mit Zeitstempeln gepuffert (%d)" % tracked.size())
+	check(max_step < 0.3, "Mitspieler: Gegner laufen ohne Sprünge (größter Schritt %.3f)" % max_step)
+	var tr := NetTrack.new()
+	tr.add(0.0, Vector2.ZERO)
+	tr.add(0.2, Vector2(2, 0))
+	tr.add(0.4, Vector2(30, 0))
+	check(tr.at(0.1).is_equal_approx(Vector2(1, 0)), "NetTrack: zwischen zwei Meldungen interpoliert")
+	check(tr.at(0.3).is_equal_approx(Vector2(2, 0)), "NetTrack: Teleport wird nicht durchlaufen")
 	host.queue_free()
 	client.queue_free()
 	Session.coop = {}
