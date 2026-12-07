@@ -69,6 +69,11 @@ var _relay_error := ""
 var my_status: Dictionary = {}
 ## Wer gerade meinem Feld zuschaut (peer_ids).
 var watchers: Dictionary = {}
+## Nur für Tests: Gegnermeldungen beim Empfang künstlich verzögern, schwanken lassen und verlieren,
+## {"delay": Sekunden, "jitter": Sekunden, "loss": 0..1}. Leer = aus.
+var net_sim: Dictionary = {}
+var _sim_queue: Array = []   ## [Ortszeit in µs, Callable]
+var _sim_rng := RandomNumberGenerator.new()
 var status_text := ""
 
 
@@ -978,7 +983,7 @@ func _field(data: Dictionary) -> void:
 
 @rpc("any_peer", "unreliable_ordered")
 func _enemies(data: Dictionary) -> void:
-	enemies_received.emit(multiplayer.get_remote_sender_id(), data)
+	_deliver(enemies_received.emit.bind(multiplayer.get_remote_sender_id(), data))
 
 
 ## Host → Mitspieler: Spiel starten, mit gespeichertem Stand oder neu auf der Map.
@@ -1046,7 +1051,7 @@ func _coop_state(data: Dictionary) -> void:
 @rpc("any_peer", "unreliable_ordered")
 func _coop_enemies(data: Dictionary) -> void:
 	if _from_group_host():
-		coop_enemies.emit(data)
+		_deliver(coop_enemies.emit.bind(data))
 
 
 ## Host → Mitspieler: aktuellen Stand fürs Speichern schicken. Koop-Mitspieler haben kein eigenes Feld,
@@ -1123,6 +1128,30 @@ func _on_server_lost() -> void:
 	var own_room := via_relay() and multiplayer.is_server()
 	leave()
 	_set_status(tr("Verbindung zum Server verloren") if own_room else tr("Verbindung zum Host verloren"))
+
+
+## Gegnermeldung weitergeben, mit Netzsimulation (net_sim) verzögert oder verloren.
+func _deliver(c: Callable) -> void:
+	if net_sim.is_empty():
+		c.call()
+		return
+	if _sim_rng.randf() < float(net_sim.get("loss", 0.0)):
+		return
+	var wait := float(net_sim.get("delay", 0.0)) + _sim_rng.randf() * float(net_sim.get("jitter", 0.0))
+	_sim_queue.append([Time.get_ticks_usec() + int(wait * 1000000.0), c])
+
+
+func _process(_delta: float) -> void:
+	if _sim_queue.is_empty():
+		return
+	var now := Time.get_ticks_usec()
+	var due := _sim_queue.filter(func(q): return q[0] <= now)
+	if due.is_empty():
+		return
+	_sim_queue = _sim_queue.filter(func(q): return q[0] > now)
+	due.sort_custom(func(a, b): return a[0] < b[0])
+	for q in due:
+		q[1].call()
 
 
 func _set_status(t: String) -> void:

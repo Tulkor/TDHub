@@ -4,7 +4,9 @@ extends MultiplayerPeerExtension
 ## sich nur ausgehend per TCP mit dem Server, niemand muss einen Port freigeben. Der Host eröffnet einen
 ## Raum und bekommt einen Code (room_code), Mitspieler treten mit dem Code bei. Der Server leitet die
 ## Pakete weiter, auch direkt von Mitspieler zu Mitspieler, deshalb braucht es kein Server-Relay von Godot.
-## Über TCP kommt jedes Paket an, auch die als „unreliable“ geschickten.
+## Über TCP kommt jedes Paket an, auch die als „unreliable“ geschickten. Gesendet wird ohne Nagle-Verzögerung
+## und ohne zu blockieren (eigener Sendepuffer); staut sich der Puffer, fallen „unreliable“ Pakete weg,
+## so wie es ENet bei schlechter Leitung tut (die Gegneranzeige überbrückt fehlende Meldungen).
 
 signal relay_error(code: String)   ## Server lehnt ab: version, unknown_code, room_full, full_server, timeout, …
 signal welcomed(code: String)      ## im Raum angekommen (Host: Raum eröffnet)
@@ -48,6 +50,9 @@ var _started := 0.0
 var _last_in := 0.0
 var _last_ping := 0.0
 var _hello_sent := false
+var _out := PackedByteArray()   ## noch nicht gesendete Bytes
+## Ab so vielen wartenden Bytes werden „unreliable“ Pakete ausgelassen.
+const OUT_SKIP_UNRELIABLE := 64 * 1024
 
 
 ## Adresse "host" oder "host:port" in [host, port] zerlegen (IPv6 in eckigen Klammern).
@@ -116,6 +121,7 @@ func _drop() -> void:
 		peer_disconnected.emit(p)
 	_queue.clear()
 	_buf.clear()
+	_out.clear()
 	_status = CONNECTION_DISCONNECTED
 
 
@@ -126,7 +132,26 @@ func _send(kind: int, body := PackedByteArray()) -> void:
 	head.resize(5)
 	head.encode_u32(0, body.size() + 1)
 	head[4] = kind
-	_tcp.put_data(head + body)
+	_out.append_array(head + body)
+	if _out.size() > MAX_FRAME * 2:
+		_drop()
+		return
+	_flush()
+
+
+## So viel vom Sendepuffer abschicken, wie die Leitung gerade nimmt (put_data würde das Spiel anhalten).
+func _flush() -> void:
+	if _out.is_empty() or _tcp.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return
+	var res: Array = _tcp.put_partial_data(_out)
+	if res[0] != OK:
+		_drop()
+		return
+	var sent := int(res[1])
+	if sent >= _out.size():
+		_out.clear()
+	elif sent > 0:
+		_out = _out.slice(sent)
 
 
 func _poll() -> void:
@@ -161,6 +186,7 @@ func _poll() -> void:
 				_drop()
 			return
 	if not _hello_sent:
+		_tcp.set_no_delay(true)
 		_hello_sent = true
 		_last_in = _now()
 		_last_ping = _now()
@@ -168,6 +194,7 @@ func _poll() -> void:
 			_send(HOST, ("%s|%d" % [VERSION, _max_players]).to_utf8_buffer())
 		else:
 			_send(JOIN, ("%s|%s|%d" % [VERSION, _code_wanted, _id]).to_utf8_buffer())
+	_flush()
 	var n := _tcp.get_available_bytes()
 	if n > 0:
 		var got := _tcp.get_data(n)
@@ -248,6 +275,8 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	head.encode_s32(0, _target)
 	head[4] = _channel
 	head[5] = _mode
+	if _mode != TRANSFER_MODE_RELIABLE and _out.size() > OUT_SKIP_UNRELIABLE:
+		return OK
 	_send(DATA, head + buffer)
 	return OK
 

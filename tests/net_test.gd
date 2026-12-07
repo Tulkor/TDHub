@@ -76,6 +76,11 @@ func _host() -> void:
 	game._on_option_chosen(0)
 	check(game.phase == game.Phase.WAVE, "Welle gestartet")
 	Engine.time_scale = 2.0
+	# zwei Aussetzer des Hosts (wie ein überlasteter Rechner): der Zuschauer soll aufholen, nicht springen
+	for pause in [2.5, 3.0]:
+		await get_tree().create_timer(pause * Engine.time_scale).timeout
+		if game.phase == game.Phase.WAVE:
+			OS.delay_msec(500)
 	check(await _wait(func(): return game.phase != game.Phase.WAVE, 60.0), "Welle beendet (Leben %d)" % game.lives)
 	# Client meldet sich ab, wenn er fertig ist
 	await _wait(func(): return Net.players.is_empty(), 15.0)
@@ -104,36 +109,52 @@ func _client() -> void:
 	check(await _wait(func(): return not panel.remote.enemies.is_empty(), 20.0), "Gegner des Hosts erscheinen")
 	await _shot("zuschauen")
 	check(is_equal_approx(panel.remote.time_scale, 2.0), "Tempo des Hosts übernommen (%.1f)" % panel.remote.time_scale)
-	# Glätte: Bewegung pro Bild weicht kaum vom eigenen Tempo ab (keine Korrektursprünge),
-	# und die Position bleibt nah an der Vorausberechnung aus den Meldungen
-	var last := {}
-	var max_jump := 0.0
-	var max_err := 0.0
-	var moved := 0.0
-	var frames := 0
-	var end := Time.get_ticks_msec() + 4000
-	var dt := 0.0
-	while Time.get_ticks_msec() < end:
-		await get_tree().process_frame
-		# process_frame kommt vor den _process-Aufrufen: gemessen wird also der Schritt des
-		# vorigen Bilds, mit dessen Bildzeit wie im Gegner (enemy.gd → _remote_step). Mit der Uhrzeit
-		# oder der Zeit dieses Bilds wäre sie bei ungleich langen Bildern daneben, und beim
-		# 8×-Schnelllauf wird daraus ein scheinbarer Sprung.
-		var step_dt := dt
-		dt = get_process_delta_time() / maxf(Engine.time_scale, 0.01) * panel.remote.time_scale
-		frames += 1
-		for id in panel.remote.enemies:
-			var e: Enemy = panel.remote.enemies[id]
-			if last.has(id) and frames > 10:
-				var step: float = e.traveled - last[id]
-				max_jump = maxf(max_jump, absf(step - (e.remote_advance(last[id], step_dt) - last[id])))
-				moved += maxf(step, 0.0)
-				max_err = maxf(max_err, absf(e.traveled - e.remote_advance(e.net_traveled, e.net_age)))
-			last[id] = e.traveled
-	print("  Bilder: %d, größter Korrektursprung: %.3f, größte Abweichung: %.3f, gesamt gelaufen: %.1f" % [frames, max_jump, max_err, moved])
-	check(moved > 1.0, "Gegner laufen beim Zuschauer")
-	check(max_jump < 0.3, "keine Korrektursprünge (größter %.3f Towerbreiten)" % max_jump)
+	# Glätte: Gegner werden zwischen zwei Meldungen gezeigt (enemy.gd → _remote_step). Gemessen wird, wie weit
+	# neue Meldungen eine schon gezeigte Stelle nachträglich verschieben (Korrektursprung), erst so, dann mit
+	# künstlich verzögerten, schwankenden und verlorenen Meldungen (Net.net_sim).
+	var r := await _measure(panel, 3.0)
+	print("  Netz normal: Bilder %d, größter Korrektursprung %.3f, Uhr gesetzt %d, gelaufen %.1f" % [r.frames, r.jump, r.snaps, r.moved])
+	check(r.moved > 1.0, "Gegner laufen beim Zuschauer")
+	check(r.jump < 0.3, "keine Korrektursprünge (größter %.3f Towerbreiten)" % r.jump)
+	check(r.snaps == 0, "Abspieluhr läuft durch (%d Mal gesetzt)" % r.snaps)
+	Net.net_sim = {"delay": 0.05, "jitter": 0.08, "loss": 0.2}
+	await get_tree().create_timer(0.5).timeout
+	r = await _measure(panel, 3.0)
+	Net.net_sim = {}
+	print("  Netz schlecht (50–130 ms, 20 %% Verlust): Bilder %d, größter Korrektursprung %.3f, Uhr gesetzt %d, gelaufen %.1f" % [r.frames, r.jump, r.snaps, r.moved])
+	check(r.moved > 1.0, "Gegner laufen auch bei schlechtem Netz")
+	check(r.jump < 0.5, "bei schlechtem Netz kaum Korrekturen (größter %.3f Towerbreiten)" % r.jump)
+	check(r.snaps == 0, "Abspieluhr läuft auch bei schlechtem Netz durch (%d Mal gesetzt)" % r.snaps)
 	check(await _wait(func(): return panel.remote.enemies.is_empty(), 60.0), "Gegner verschwinden nach der Welle")
 	panel.stop()
 	check(game.board.visible and game.hud.visible and panel.remote == null, "zurück zum eigenen Feld")
 	Net.leave()
+
+
+## Bilder lang beobachten: größter Sprung (gezeigte Bewegung weicht vom Verlauf laut Meldungen ab, auch
+## wenn eine neue Meldung den Verlauf nachträglich verschiebt), und wie oft die Abspieluhr gesetzt wurde.
+func _measure(panel: NetPanel, seconds: float) -> Dictionary:
+	var last := {}   # id -> [gezeigte Strecke, gezeigte Spielzeit]
+	var res := {"frames": 0, "jump": 0.0, "moved": 0.0, "snaps": 0}
+	var snaps: int = panel.remote.clock_snaps
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		res.frames += 1
+		for id in panel.remote.enemies:
+			var e: Enemy = panel.remote.enemies[id]
+			if e.net_shown_t < 0.0 or e.net_gone_t >= 0.0:
+				last.erase(id)
+				continue
+			var length: float = panel.remote.path_length(e.flying, e.lane)
+			if last.has(id) and res.frames > 5 and e.net_shown_t > last[id][1]:
+				# gezeigte Bewegung gegen den Verlauf laut Meldungen: Unterschied = sichtbarer Sprung. Erlaubt ist
+				# das Aufholen nach einem Aussetzer des Hosts (enemy.gd → remote_catch_up), es ist kein Sprung.
+				var course := clampf(e.remote_target(e.net_shown_t), 0.0, length) - clampf(e.remote_target(last[id][1]), 0.0, length)
+				var real_dt: float = (e.net_shown_t - last[id][1]) / maxf(panel.remote.time_scale, 0.01)
+				var catch_up: float = Enemy.remote_catch_up(maxf(absf(last[id][2]), absf(e.net_offset))) * real_dt * 1.2
+				res.jump = maxf(res.jump, maxf(absf(e.traveled - last[id][0] - course) - catch_up, 0.0))
+				res.moved += maxf(e.traveled - last[id][0], 0.0)
+			last[id] = [e.traveled, e.net_shown_t, e.net_offset]
+	res.snaps = panel.remote.clock_snaps - snaps
+	return res

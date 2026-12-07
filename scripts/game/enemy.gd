@@ -78,6 +78,14 @@ var net_age := 0.0        ## Spielzeit des Mitspielers seit der letzten Meldung
 var net_free_from := -1.0 ## Stück, auf dem der Gegner schnell läuft (game.free_stretch), in Strecke
 var net_free_to := -1.0
 var net_boost := 1.0      ## Schnelllauf-Faktor auf diesem Stück
+## Meldungen mit Spielzeit des Mitspielers, aufsteigend: [Spielzeit, Strecke, Tempo, frei von, frei bis, Faktor].
+## Gezeigt wird zwischen zwei Meldungen (remote_field.gd → playback_time), nicht vorausgerechnet.
+var net_samples: Array = []
+var net_shown_t := -1.0   ## Spielzeit des Mitspielers, die zuletzt gezeigt wurde
+var net_raw := 0.0        ## Strecke aus den Meldungen zu net_shown_t (ohne Ausgleich)
+var net_offset := 0.0     ## gezeigt − gemeldet: Korrekturen werden so weich ausgeblendet statt zu springen
+var net_gone_t := -1.0    ## Mitspieler meldet den Gegner ab dieser Spielzeit nicht mehr (Tod, durchgelaufen)
+const NET_MAX_SAMPLES := 32
 
 var group: Dictionary = {}  ## Wellengruppe, aus der der Gegner stammt (für Spielstände)
 var shape_name := ""
@@ -267,18 +275,34 @@ func net_state() -> Array:
 	return [net_id, enemy_id, traveled, base_speed(), hp, max_hp, flags, shape_name, size, lane, free[0], free[1], factor]
 
 
-## Neue Meldung vom Mitspieler übernehmen; die Position läuft in _remote_step weiter.
-## age: wie alt die Meldung schon ist (Spielzeit, remote_field.gd → packet_age).
-func apply_net_state(s: Array, age := 0.0) -> void:
+## Neue Meldung vom Mitspieler übernehmen. gt: Spielzeit des Mitspielers beim Senden (-1 = ohne, dann
+## läuft der Gegner nur mit dem gemeldeten Tempo weiter). Lebenspunkte und Zustände gelten sofort.
+func apply_net_state(s: Array, gt := -1.0) -> void:
 	net_traveled = float(s[2])
 	net_speed = float(s[3])
-	net_age = age
+	net_age = 0.0
 	net_free_from = float(s[10]) if s.size() > 12 else -1.0
 	net_free_to = float(s[11]) if s.size() > 12 else -1.0
 	net_boost = float(s[12]) if s.size() > 12 else 1.0
 	hp = float(s[4])
 	max_hp = float(s[5])
 	apply_status_flags(int(s[6]))
+	net_gone_t = -1.0
+	if gt >= 0.0:
+		_add_sample([gt, net_traveled, net_speed, net_free_from, net_free_to, net_boost])
+
+
+## Meldung nach Spielzeit einsortieren (über Relay und Netzsimulation können sie vertauscht ankommen).
+func _add_sample(smp: Array) -> void:
+	var i := net_samples.size()
+	while i > 0 and float(net_samples[i - 1][0]) > float(smp[0]):
+		i -= 1
+	if i > 0 and is_equal_approx(float(net_samples[i - 1][0]), float(smp[0])):
+		net_samples[i - 1] = smp
+		return
+	net_samples.insert(i, smp)
+	while net_samples.size() > NET_MAX_SAMPLES:
+		net_samples.pop_front()
 
 
 ## Dieselben Bits für Shader und Zuschauer. Modi können echte Zustände aus ihrem Kern ergänzen.
@@ -297,18 +321,33 @@ func apply_status_flags(flags: int) -> void:
 	burn_visual_time = 1.0 if flags & 32 else 0.0
 
 
-## Zuschauer: Gegner läuft mit dem gemeldeten Tempo selbst weiter und wird sanft
-## auf die vorausberechnete Strecke des Mitspielers gezogen, damit es flüssig aussieht.
+## Zuschauer und Koop-Mitspieler: der Gegner steht da, wo er beim Mitspieler zur Abspielzeit war
+## (remote_field.gd → playback_time, etwas hinter der neuesten Meldung). Zwischen zwei Meldungen wird
+## auf der Strecke interpoliert; erst wenn keine neuere da ist, läuft er kurz mit dem Tempo weiter.
+## Snapshot-Interpolation wie bei Valve/Gaffer on Games: verlorene oder späte Pakete führen so nicht zu Sprüngen.
 func _remote_step(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.01)
 	var dt: float = real_dt * remote_field.time_scale
 	net_age += dt
-	var predicted := remote_advance(net_traveled, net_age)
-	traveled = remote_advance(traveled, dt)
-	if absf(predicted - traveled) > 1.5:
-		traveled = predicted
+	var t: float = remote_field.playback_time() if remote_field.has_method("playback_time") else -1.0
+	if t >= 0.0 and not net_samples.is_empty():
+		# Hat eine neue Meldung die schon gezeigte Stelle verschoben (der Mitspieler hing länger, als
+		# vorausgerechnet wird), bleibt der Gegner zunächst, wo er war, und holt den Rest zügig, aber ohne Sprung auf.
+		if net_shown_t >= 0.0 and t >= net_shown_t:
+			net_offset -= remote_target(net_shown_t) - net_raw
+			var fade := minf(absf(net_offset) * (1.0 - exp(-REMOTE_SMOOTH * real_dt)), remote_catch_up(net_offset) * real_dt)
+			net_offset -= signf(net_offset) * fade
+			if absf(net_offset) > REMOTE_SNAP:
+				net_offset = 0.0
+		else:
+			net_offset = 0.0
+		net_shown_t = t
+		net_raw = remote_target(t)
+		traveled = net_raw + net_offset
+		while net_samples.size() > 2 and float(net_samples[1][0]) < t - 1.0:
+			net_samples.pop_front()
 	else:
-		traveled = lerpf(traveled, predicted, 1.0 - exp(-6.0 * real_dt))
+		traveled = remote_advance(traveled, dt)
 	traveled = clampf(traveled, 0.0, remote_field.path_length(flying, lane))
 	var p: Vector2 = remote_field.point_at(flying, traveled, lane)
 	var step := p - pos
@@ -319,25 +358,66 @@ func _remote_step(delta: float) -> void:
 	_update_visual()
 
 
+## Strecke zur Spielzeit t des Mitspielers aus den gepufferten Meldungen (ohne Begrenzung auf die Weglänge).
+func remote_target(t: float) -> float:
+	var n := net_samples.size()
+	if n == 0:
+		return traveled
+	if t <= float(net_samples[0][0]):
+		return float(net_samples[0][1])
+	for i in range(n - 1, 0, -1):
+		var a: Array = net_samples[i - 1]
+		var b: Array = net_samples[i]
+		if t >= float(a[0]) and t < float(b[0]):
+			# Mit dem Tempo und Schnelllauf-Stück von a weiterrechnen (gerade Linien zwischen den Meldungen
+			# lägen an Schnelllauf-Grenzen daneben) und die Abweichung zu b gleichmäßig verteilen, damit
+			# der Gegner bei b genau dort ist.
+			var span := float(b[0]) - float(a[0])
+			var u := (t - float(a[0])) / span
+			var end := curve_advance(float(a[1]), span, float(a[2]), float(a[3]), float(a[4]), float(a[5]))
+			var at := curve_advance(float(a[1]), t - float(a[0]), float(a[2]), float(a[3]), float(a[4]), float(a[5]))
+			return at + (float(b[1]) - end) * u
+	# neuer als die neueste Meldung: kurz mit deren Tempo weiter, höchstens REMOTE_MAX_AHEAD Sekunden
+	var last: Array = net_samples[n - 1]
+	var ahead := minf(t - float(last[0]), REMOTE_MAX_AHEAD * maxf(remote_field.time_scale, 1.0) if remote_field != null else REMOTE_MAX_AHEAD)
+	return curve_advance(float(last[1]), ahead, float(last[2]), float(last[3]), float(last[4]), float(last[5]))
+
+
+const REMOTE_MAX_AHEAD := 0.3   ## echte Sekunden, die ohne neue Meldung vorausgerechnet werden
+const REMOTE_SMOOTH := 12.0     ## wie schnell eine Korrektur ausgeblendet wird (1/s)
+const REMOTE_CATCH_UP := 8.0    ## mindestens so viele Towerbreiten pro echter Sekunde zusätzlich aufholen
+const REMOTE_SNAP := 60.0       ## größere Abweichungen (Towerbreiten) werden gleich gesetzt
+
+
+## Wie schnell (Towerbreiten pro echter Sekunde) eine Abweichung höchstens aufgeholt wird: kleine langsam,
+## große (langer Aussetzer des Mitspielers) in etwa einer halben Sekunde, aber nie als Sprung.
+static func remote_catch_up(offset: float) -> float:
+	return maxf(REMOTE_CATCH_UP, absf(offset) * 2.0)
+
+
 ## Zuschauer: Strecke nach dt Sekunden ab from, mit Schnelllauf auf dem gemeldeten Stück.
 func remote_advance(from: float, dt: float) -> float:
-	if net_speed <= 0.0:
+	return curve_advance(from, dt, net_speed, net_free_from, net_free_to, net_boost)
+
+
+static func curve_advance(from: float, dt: float, speed: float, free_from: float, free_to: float, boost: float) -> float:
+	if speed <= 0.0:
 		return from
 	var left := dt
-	if from < net_free_from:
-		var reach := from + net_speed * left
-		if reach <= net_free_from:
+	if from < free_from:
+		var reach := from + speed * left
+		if reach <= free_from:
 			return reach
-		left -= (net_free_from - from) / net_speed
-		from = net_free_from
-	if from < net_free_to:
-		var fast := net_speed * net_boost
+		left -= (free_from - from) / speed
+		from = free_from
+	if from < free_to:
+		var fast := speed * boost
 		var reach := from + fast * left
-		if reach <= net_free_to:
+		if reach <= free_to:
 			return reach
-		left -= (net_free_to - from) / fast
-		from = net_free_to
-	return from + net_speed * left
+		left -= (free_to - from) / fast
+		from = free_to
+	return from + speed * left
 
 
 ## Spielstand: Gegner an die Stelle setzen, die dist Towerbreiten nach dem Start liegt.

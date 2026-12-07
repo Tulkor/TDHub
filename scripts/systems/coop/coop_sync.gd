@@ -6,8 +6,9 @@ extends Node
 ##                Sekunde (für Kills und Schaden der Tower), Gegner und Schüsse etwa 15 Mal pro Sekunde.
 ##   Mitspieler:  game.mirror ist an, game.submit() schickt Befehle hierher und weiter an den Host; der Stand
 ##                vom Host wird ins eigene Spiel übernommen, so laufen Anzeige und Regeln (welche Optionen ein
-##                Tower hat) mit demselben Code wie solo. Gegner laufen wie beim Zuschauen auf dem gemeldeten
-##                Weg weiter (enemy.gd → _remote_step).
+##                Tower hat) mit demselben Code wie solo. Gegner werden wie beim Zuschauen leicht verzögert
+##                zwischen zwei Meldungen gezeigt (Zeitstempel "gt" = Spielzeit des Hosts, remote_field.gd →
+##                playback_time, enemy.gd → _remote_step).
 ##   Erlaubte Befehle und der Modus-Stand (unter "mode") kommen vom System coop (coop.gd, Werte in data/modes.json
 ##                → system_cfg.coop). Modi auf game.gd hängen sich außerdem mit eigenen Methoden an, falls vorhanden:
 ##                new_tower() Tower-Klasse für Mitspieler, coop_stats()/apply_coop_stats(d)
@@ -35,9 +36,12 @@ var _check_timer := 0.0
 var _enemy_timer := 0.0
 var _sent_enemies := true
 var _seen: Dictionary = {}   ## Host: Spielernummern, die schon im Spiel waren
+var _gt := 0.0   ## Host: eigene Spielzeit, Zeitstempel der Gegnermeldungen
 
 
 func _ready() -> void:
+	# nach den Gegnern: die Meldung passt dann zur Spielzeit dieses Bilds
+	process_priority = 100
 	if host:
 		Net.coop_command.connect(_on_net_command)
 		Net.coop_ready.connect(func(peer): Net.send_coop_state(peer, snapshot()))
@@ -52,7 +56,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if not host:
+		for id in paths.expired(enemies):
+			_drop_enemy(id)
 		return
+	_gt += delta
 	var dt := delta / maxf(Engine.time_scale, 0.01)
 	_check_timer -= dt
 	_state_timer -= dt
@@ -169,7 +176,7 @@ func enemy_packet() -> Dictionary:
 	for e in game.enemies:
 		if not e.dead:
 			list.append(e.net_state())
-	var p := {"e": list, "b": _beams, "q": game.spawn_queue.size(), "wl": game.wave_live, "now": Time.get_ticks_msec()}
+	var p := {"e": list, "b": _beams, "q": game.spawn_queue.size(), "wl": game.wave_live, "gt": _gt}
 	if game.has_method("coop_fast"):
 		p.m = game.coop_fast()
 	_beams = []
@@ -326,7 +333,7 @@ func apply_enemies(packet: Dictionary) -> void:
 		g.apply_coop_fast(packet.m)
 	if g.phase != g.Phase.WAVE:
 		return
-	var age: float = paths.packet_age(packet)
+	var gt: float = paths.note_packet(packet)
 	var seen := {}
 	for s in packet.get("e", []):
 		var id := int(s[0])
@@ -352,18 +359,21 @@ func apply_enemies(packet: Dictionary) -> void:
 			e.traveled = float(s[2])
 			enemies[id] = e
 			g.enemies.append(e)
-		e.apply_net_state(s, age)
-	for id in enemies.keys():
-		if not seen.has(id):
-			g.enemies.erase(enemies[id])
-			enemies[id].queue_free()
-			enemies.erase(id)
+		e.apply_net_state(s, gt)
+	for id in paths.gone_now(enemies, enemies.keys().filter(func(i): return not seen.has(i)), gt):
+		_drop_enemy(id)
 	var q := int(packet.get("q", g.spawn_queue.size()))
 	while g.spawn_queue.size() > q:
 		g.spawn_queue.pop_front()
 	g.wave_live = packet.get("wl", g.wave_live)
 	for b in packet.get("b", []):
 		g.effects.add_beam(b[0], b[1], b[2], str(b[3]) if b.size() > 3 else "")
+
+
+func _drop_enemy(id: int) -> void:
+	game.enemies.erase(enemies[id])
+	enemies[id].queue_free()
+	enemies.erase(id)
 
 
 func _group_for(enemy_id: String) -> Dictionary:

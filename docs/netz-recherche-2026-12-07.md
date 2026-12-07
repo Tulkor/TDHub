@@ -1,6 +1,6 @@
 # Netcode: Bestandsaufnahme und Vorschläge (2026-12-07)
 
-Stand: `origin/main` 78935d4, Branch `claude/netcode-verbessern`. Noch nichts am Code geändert.
+Stand: `origin/main` 78935d4, Branch `claude/netcode-verbessern`. Paket 1 ist umgesetzt (Lukas: „weiter“, 2026-12-07), Details in `docs/claude/netz.md`.
 
 ## Wie der Netcode heute arbeitet
 

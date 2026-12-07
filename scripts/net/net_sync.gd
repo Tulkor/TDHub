@@ -23,11 +23,14 @@ var _enemy_timer := 0.0
 var _sent_enemies := true   ## beim Start einmal leer schicken (Neustart mitten in einer Welle)
 var _beams: Array = []
 var _last_phase := -1
+var _gt := 0.0   ## eigene Spielzeit, Zeitstempel der Gegnermeldungen (remote_field.gd → playback_time)
 
 
 func _ready() -> void:
 	var map_dict: Dictionary = game.map.to_dict()
 	_map_packet = {"id": hash(map_dict), "map": map_dict}
+	# nach den Gegnern: die Meldung passt dann zur Spielzeit dieses Bilds
+	process_priority = 100
 	Net.watchers_changed.connect(_on_watchers_changed)
 
 
@@ -50,6 +53,7 @@ func add_beam(from: Vector3, to: Vector3, col: Color, fx: String = "") -> void:
 func _process(delta: float) -> void:
 	# Takt in echter Zeit, unabhängig vom Spieltempo
 	var dt := delta / maxf(Engine.time_scale, 0.01)
+	_gt += delta
 	# Zwischenstand für die Sitzung des Hosts: zu Beginn jeder Bauphase und wenn die Partie endet
 	if game.phase != _last_phase:
 		_last_phase = game.phase
@@ -89,7 +93,7 @@ func _process(delta: float) -> void:
 				list.append(e.net_state())
 		# nach dem letzten Gegner einmal leer schicken, damit der Zuschauer aufräumt
 		if not list.is_empty() or not _beams.is_empty() or _sent_enemies:
-			var packet := {"ts": Engine.time_scale, "now": Time.get_ticks_msec(), "e": list, "b": _beams}
+			var packet := {"ts": Engine.time_scale, "gt": _gt, "e": list, "b": _beams}
 			for p in Net.watchers:
 				Net.send_enemies(p, packet)
 			_beams = []
