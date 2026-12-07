@@ -73,8 +73,11 @@ func _update_visual() -> void:
 		_body_mat.albedo_color.a = minf(_body_mat.albedo_color.a, 0.6)
 
 
-## Koop-Mitspieler: der Gegner läuft nur beim Host, hier gleitet er zur gemeldeten Stelle (maul_sync.gd).
+## Koop-Mitspieler: der Gegner läuft nur beim Host. Hier steht er zur Abspielzeit (net_clock, maul_sync.gd)
+## zwischen zwei gemeldeten Stellen (net_track); ohne Zeitstempel gleitet er zur zuletzt gemeldeten Stelle.
 var net_pos := Vector2.ZERO
+var net_track := NetTrack.new()
+var net_clock: NetClock
 
 
 func _process(delta: float) -> void:
@@ -86,6 +89,14 @@ func _process(delta: float) -> void:
 		super._process(delta)
 		speed = base
 		return
-	pos = net_pos if pos.distance_to(net_pos) > 3.0 else pos.lerp(net_pos, clampf(delta * 12.0, 0.0, 1.0))
+	var t := net_clock.time() if net_clock != null else -1.0
+	if t >= 0.0 and not net_track.is_empty():
+		var p := net_track.at(t, net_clock.time_scale)
+		var step := p - pos
+		if step.length_squared() > 0.000001 and step.length() < 3.0:
+			rotation.y = atan2(-step.x, -step.y)
+		pos = p
+	else:
+		pos = net_pos if pos.distance_to(net_pos) > 3.0 else pos.lerp(net_pos, clampf(delta * 12.0, 0.0, 1.0))
 	_sync_position()
 	_update_visual()

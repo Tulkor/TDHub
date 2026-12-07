@@ -34,6 +34,9 @@ var _body: MeshInstance3D
 var _bar: MeshInstance3D
 var _ring: MeshInstance3D
 var _net_pos := Vector2.ZERO
+## Koop-Mitspieler: gemeldete Stellen mit Spielzeit des Hosts und dessen Abspieluhr (maul_sync.gd)
+var net_track := NetTrack.new()
+var net_clock: NetClock
 
 
 func setup(g: MaulGame, id: String, p: int, at: Vector2) -> void:
@@ -108,8 +111,12 @@ func _process(delta: float) -> void:
 	if game == null:
 		return
 	if game.mirror:
-		# Mitspieler: zur gemeldeten Stelle gleiten
-		pos = pos.lerp(_net_pos, clampf(delta * 10.0, 0.0, 1.0))
+		# Mitspieler: zur Abspielzeit zwischen zwei Meldungen, ohne Zeitstempel zur gemeldeten Stelle gleiten
+		var t := net_clock.time() if net_clock != null else -1.0
+		if t >= 0.0 and not net_track.is_empty():
+			pos = net_track.at(t, net_clock.time_scale)
+		else:
+			pos = pos.lerp(_net_pos, clampf(delta * 10.0, 0.0, 1.0))
 		_sync()
 		return
 	if game.phase == MaulGame.Phase.SETUP or game.phase >= MaulGame.Phase.GAME_OVER:
@@ -251,8 +258,10 @@ func _hit(e, dmg: float, raw := false) -> void:
 
 
 ## Mitspieler: Stand vom Host übernehmen.
-func apply_net(d: Array) -> void:
+func apply_net(d: Array, gt := -1.0) -> void:
 	_net_pos = Vector2(float(d[2]), float(d[3]))
+	if gt >= 0.0:
+		net_track.add(gt, _net_pos)
 	post = Vector2(float(d[4]), float(d[5]))
 	hp = float(d[6])
 	energy = float(d[7])
