@@ -38,6 +38,8 @@ var _sent_enemies := true
 var _seen: Dictionary = {}   ## Host: Spielernummern, die schon im Spiel waren
 var _seq := 0   ## fortlaufende Nummer der Gegnermeldungen (Verlust-Anzeige, net.gd)
 var _gt := 0.0   ## Host: eigene Spielzeit, Zeitstempel der Gegnermeldungen
+## Host: Gegner als Kurven, nur Änderungen (enemy_stream.gd)
+var stream := EnemyStream.new()
 
 
 func _ready() -> void:
@@ -45,7 +47,9 @@ func _ready() -> void:
 	process_priority = 100
 	if host:
 		Net.coop_command.connect(_on_net_command)
-		Net.coop_ready.connect(func(peer): Net.send_coop_state(peer, snapshot()))
+		Net.coop_ready.connect(func(peer):
+			stream.reset()   # der Neue braucht alle Gegner vollständig
+			Net.send_coop_state(peer, snapshot()))
 		Net.players_changed.connect(_update_away)
 	else:
 		paths = RemoteField.new()
@@ -76,10 +80,10 @@ func _process(delta: float) -> void:
 	if _enemy_timer <= 0.0:
 		_enemy_timer = ENEMY_INTERVAL
 		var p := enemy_packet()
-		if not p.e.is_empty() or not p.b.is_empty() or _sent_enemies:
+		if not p.ids.is_empty() or not p.b.is_empty() or _sent_enemies:
 			Net.send_coop_enemies(p)
 			_seq += 1
-		_sent_enemies = not p.e.is_empty()
+		_sent_enemies = not p.ids.is_empty()
 
 
 # --- Host ------------------------------------------------------------------------
@@ -174,11 +178,8 @@ static func structure_hash(s: Dictionary) -> int:
 
 
 func enemy_packet() -> Dictionary:
-	var list := []
-	for e in game.enemies:
-		if not e.dead:
-			list.append(e.net_state())
-	var p := {"e": list, "b": _beams, "q": game.spawn_queue.size(), "wl": game.wave_live, "gt": _gt, "n": _seq}
+	var p := stream.encode(game.enemies, _gt)
+	p.merge({"b": _beams, "q": game.spawn_queue.size(), "wl": game.wave_live, "gt": _gt, "n": _seq})
 	if game.has_method("coop_fast"):
 		p.m = game.coop_fast()
 	_beams = []
@@ -337,7 +338,10 @@ func apply_enemies(packet: Dictionary) -> void:
 		return
 	var gt: float = paths.note_packet(packet)
 	var seen := {}
-	for s in packet.get("e", []):
+	var times: PackedFloat32Array = packet.get("k", PackedFloat32Array())
+	var list: Array = packet.get("e", [])
+	for i in list.size():
+		var s: Array = list[i]
 		var id := int(s[0])
 		seen[id] = true
 		var e: Enemy = enemies.get(id)
@@ -361,7 +365,8 @@ func apply_enemies(packet: Dictionary) -> void:
 			e.traveled = float(s[2])
 			enemies[id] = e
 			g.enemies.append(e)
-		e.apply_net_state(s, gt)
+		e.apply_net_state(s, float(times[i]) if i < times.size() else gt)
+	seen = RemoteField.extend_curves(enemies, packet, gt, seen)
 	for id in paths.gone_now(enemies, enemies.keys().filter(func(i): return not seen.has(i)), gt):
 		_drop_enemy(id)
 	var q := int(packet.get("q", g.spawn_queue.size()))

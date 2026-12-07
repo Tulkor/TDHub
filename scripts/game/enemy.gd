@@ -289,7 +289,21 @@ func apply_net_state(s: Array, gt := -1.0) -> void:
 	apply_status_flags(int(s[6]))
 	net_gone_t = -1.0
 	if gt >= 0.0:
+		# aus der Kurve ergänzte Stellen nach dieser Meldung galten der alten Kurve (extend_net)
+		while not net_samples.is_empty() and float(net_samples[-1][0]) > gt and net_samples[-1].size() > 6:
+			net_samples.pop_back()
 		_add_sample([gt, net_traveled, net_speed, net_free_from, net_free_to, net_boost])
+
+
+## Gegner ohne neue Meldung (enemy_stream.gd): der Host sagt damit, dass er noch auf der zuletzt gemeldeten
+## Kurve läuft. Die Stelle zur Spielzeit gt wird daraus berechnet und als ergänzte Meldung eingereiht.
+func extend_net(gt: float) -> void:
+	net_gone_t = -1.0
+	if net_samples.is_empty() or gt <= float(net_samples[-1][0]):
+		return
+	var last: Array = net_samples[-1]
+	var at := curve_advance(float(last[1]), gt - float(last[0]), float(last[2]), float(last[3]), float(last[4]), float(last[5]))
+	_add_sample([gt, at, last[2], last[3], last[4], last[5], true])
 
 
 ## Meldung nach Spielzeit einsortieren (über Relay und Netzsimulation können sie vertauscht ankommen).

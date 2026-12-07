@@ -92,6 +92,19 @@ func playback_time() -> float:
 	return clock.time()
 
 
+## Gegner als Kurven (enemy_stream.gd): alle in "ids" leben noch; wer ohne neuen Zustand kam, läuft auf seiner
+## Kurve weiter. Gibt die lebenden Ids zurück (ohne "ids": nur die mit Zustand, wie früher).
+static func extend_curves(list: Dictionary, packet: Dictionary, gt: float, seen: Dictionary) -> Dictionary:
+	if not packet.has("ids"):
+		return seen
+	var alive := {}
+	for id in packet.ids:
+		alive[id] = true
+		if list.has(id) and gt >= 0.0:
+			list[id].extend_net(gt)
+	return alive
+
+
 ## Gegner, die der Mitspieler nicht mehr meldet, erst entfernen, wenn die Anzeige dort angekommen ist.
 ## gone: Ids ohne Meldung, gt: Spielzeit der Meldung. Gibt die Ids zurück, die jetzt weg dürfen.
 func gone_now(list: Dictionary, gone: Array, gt: float) -> Array:
@@ -129,7 +142,10 @@ func apply_enemies(packet: Dictionary) -> void:
 	if map == null:
 		return
 	var seen := {}
-	for s in packet.get("e", []):
+	var times: PackedFloat32Array = packet.get("k", PackedFloat32Array())
+	var list: Array = packet.get("e", [])
+	for i in list.size():
+		var s: Array = list[i]
 		var id := int(s[0])
 		seen[id] = true
 		var e: Enemy = enemies.get(id)
@@ -147,7 +163,8 @@ func apply_enemies(packet: Dictionary) -> void:
 			e.setup(null, def, o, path_for(bool(def.get("flying", false)), e.lane))
 			e.traveled = float(s[2])
 			enemies[id] = e
-		e.apply_net_state(s, gt)
+		e.apply_net_state(s, float(times[i]) if i < times.size() else gt)
+	seen = extend_curves(enemies, packet, gt, seen)
 	for id in gone_now(enemies, enemies.keys().filter(func(i): return not seen.has(i)), gt):
 		enemies[id].queue_free()
 		enemies.erase(id)
