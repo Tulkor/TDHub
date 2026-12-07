@@ -12,9 +12,14 @@ def empfaenger(r, field):
     return sum(t[field] for slot, t in r["towers"].items() if slot.startswith("D"))
 
 
-def kontraste(index, a, b, metric):
-    return [metric(r) - metric(index[b, seed]) for (variant, seed), r in sorted(index.items())
+def paare(index, a, b):
+    """Nur gleiche Seeds beider Varianten, in stabiler Reihenfolge."""
+    return [(r, index[b, seed]) for (variant, seed), r in sorted(index.items())
             if variant == a and (b, seed) in index]
+
+
+def kontraste(index, a, b, metric):
+    return [metric(x) - metric(y) for x, y in paare(index, a, b)]
 
 
 def bereich(values):
@@ -67,7 +72,7 @@ def aoe_bericht(groups, by_case):
         if s != "S01b":
             continue
         for b in ("control_0", "damage"):
-            pairs = [(r, index[b, sd]) for (v, sd), r in sorted(index.items()) if v == "support" and (b, sd) in index]
+            pairs = paare(index, "support", b)
             if not pairs:
                 continue
             diffs = [[a["leaks"] - z["leaks"] for a, z in pairs],
@@ -129,9 +134,17 @@ def bericht(runs, meta, expected):
                 lines.append("| %s/%d | %s/%s | %s | %s − %s | %d | %s | %s | %s | %s | %s |" %
                              (s, c, layout, pos, p, a, b, len(ds[0]), *map(bereich, ds)))
     lines.extend(aoe_bericht(groups, by_case))
+    lines.extend(raten_bericht(groups, by_case))
+    lines += ["", "Technische Fehler/Zeitlimits: %d; geschrieben %d von %d Läufen." % (failures, len(runs), expected)]
+    return "\n".join(lines) + "\n", bool(failures or len(runs) != expected)
+
+
+def raten_bericht(groups, by_case):
+    """Optionale S06-Ratenprobe getrennt von Wellen- und AoE-Tabellen."""
     if not any(k[0] == "S06" for k in groups):
-        lines += ["", "Technische Fehler/Zeitlimits: %d; geschrieben %d von %d Läufen." % (failures, len(runs), expected)]
-        return "\n".join(lines) + "\n", bool(failures or len(runs) != expected)
+        return []
+    med = statistics.median
+    lines = []
     lines += ["", "## S06: getrennte Ratenprobe und Wechselwirkung", "",
               "Ratenprobe: ein unbewegliches Ziel mit 1 Milliarde HP, 30 Sekunden, keine Kills. Separater Spielknoten vor der Welle; danach neu aufgebaut und neu geseedet.",
               "Nominale Empfängerrate: (1 + Tempo) × (1 + Schaden); beide Auren 1,56. Endlicher Team-Schaden muss nicht um 56 % steigen.", "",
@@ -154,5 +167,4 @@ def bericht(runs, meta, expected):
             ds = [metric(index["both", sd]) - metric(index["speed_only", sd]) - metric(index["damage_only", sd]) + metric(index["neither", sd]) for sd in seeds]
             if ds:
                 lines.append("\nS06 %s, %s: beide − Tempo − Schaden + ohne = %s, n=%d." % (key[4], name, bereich(ds), len(ds)))
-    lines += ["", "Technische Fehler/Zeitlimits: %d; geschrieben %d von %d Läufen." % (failures, len(runs), expected)]
-    return "\n".join(lines) + "\n", bool(failures or len(runs) != expected)
+    return lines

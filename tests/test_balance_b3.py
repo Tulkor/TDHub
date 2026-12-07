@@ -1,10 +1,14 @@
 """B3-Versuchsplan, Rezeptinventare, Quellenidentität und gepaarte Auswertung."""
 from collections import Counter
+from contextlib import redirect_stderr
 import copy
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +18,7 @@ b3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b3)
 from b3_bericht import bericht, kontraste, entry_distance, paired_entry_distance, aoe_bericht
 from b3_layout import layout_fuer, rasterweg, maze_pruefen
+from b3_lauf import lauf
 
 
 class BalanceB3Test(unittest.TestCase):
@@ -30,6 +35,101 @@ class BalanceB3Test(unittest.TestCase):
 
     def test_pilot_bleibt_136_faelle(self):
         self.assertEqual(len(list(b3.faelle(self.catalog, b3.PILOT, range(1, 9)))), 136)
+
+    def test_cli_weist_doppelte_und_leere_auswahlen_vor_prozessstart_ab(self):
+        for option in ("--szenarien=S01,S01", "--layouts=maze,maze", "--seeds=1,01",
+                       "--seeds=", "--seeds=1,x", "--szenarien=S01,", "--layouts=,"):
+            with self.subTest(option=option), redirect_stderr(io.StringIO()), patch.object(b3, "lauf") as run:
+                with self.assertRaises(SystemExit) as error:
+                    b3.main([option])
+                self.assertEqual(error.exception.code, 2)
+                run.assert_not_called()
+
+    def test_cli_schuetzt_rohdaten_vor_bericht_mit_identischem_pfad(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "messung.jsonl"
+            errors = io.StringIO()
+            with redirect_stderr(errors), patch.object(b3, "lauf") as run:
+                with self.assertRaises(SystemExit):
+                    b3.main(["--aus=" + str(out), "--md=" + str(out.parent / "." / out.name)])
+                run.assert_not_called()
+            self.assertIn("unterschiedliche Dateipfade", errors.getvalue())
+            self.assertFalse(out.exists())
+            out.write_text("Referenz", encoding="utf-8")
+            with redirect_stderr(io.StringIO()), patch.object(b3, "lauf") as run:
+                with self.assertRaises(SystemExit):
+                    b3.main(["--aus=" + str(out), "--md=" + str(out.parent / "." / out.name)])
+                run.assert_not_called()
+            self.assertEqual(out.read_text(encoding="utf-8"), "Referenz")
+
+    def test_cli_behaelt_defaults_und_normalisiert_auswahl(self):
+        _, args = b3.argumente([])
+        self.assertEqual(args.szenarien, list(b3.PILOT))
+        self.assertEqual(args.seeds, list(range(1, 9)))
+        _, args = b3.argumente(["--stufe3", "--szenarien= S01b , S03 ", "--seeds= 2, 1"])
+        self.assertEqual(args.szenarien, ["S01b", "S03"])
+        self.assertEqual(args.seeds, [2, 1])
+
+    def test_cli_schuetzt_bestehenden_bericht_und_jsonl_ziel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            existing = Path(tmp) / "historisch.md"
+            existing.write_text("Referenz", encoding="utf-8")
+            for target in (existing, Path(tmp) / "neu.JSONL"):
+                errors = io.StringIO()
+                with self.subTest(target=target), redirect_stderr(errors), patch.object(b3, "lauf") as run:
+                    with self.assertRaises(SystemExit) as error:
+                        b3.main(["--aus=" + str(Path(tmp) / "roh.jsonl"), "--md=" + str(target)])
+                    self.assertEqual(error.exception.code, 2)
+                    run.assert_not_called()
+                self.assertIn("neue Datei", errors.getvalue())
+            self.assertEqual(existing.read_text(encoding="utf-8"), "Referenz")
+            self.assertFalse((Path(tmp) / "neu.JSONL").exists())
+
+    def test_gleiche_dateinamen_in_anderen_ordnern_haben_getrennte_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "a" / "messung.jsonl"
+            second = Path(tmp) / "b" / "messung.jsonl"
+            self.assertNotEqual(b3.logordner(first), b3.logordner(second))
+            self.assertEqual(b3.logordner(first), b3.logordner(first.parent / "." / first.name))
+
+    def test_inzwischen_angelegter_bericht_wird_nicht_ueberschrieben(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, target = Path(tmp) / "roh.jsonl", Path(tmp) / "bericht.md"
+
+            def execute(spec, **kwargs):
+                kwargs["out"].write_text("{}\n", encoding="utf-8")
+
+            def report(*args):
+                target.write_text("Anderer Bericht", encoding="utf-8")
+                return "Neuer Bericht", False
+
+            errors = io.StringIO()
+            with redirect_stderr(errors), patch.object(b3, "faelle", return_value=[{}]), \
+                    patch.object(b3, "lauf", side_effect=execute), patch.object(b3, "bericht", side_effect=report):
+                with self.assertRaises(SystemExit) as error:
+                    b3.main(["--aus=" + str(out), "--md=" + str(target)])
+                self.assertEqual(error.exception.code, 2)
+            self.assertIn("inzwischen angelegt", errors.getvalue())
+            self.assertEqual(target.read_text(encoding="utf-8"), "Anderer Bericht")
+            self.assertEqual(out.read_text(encoding="utf-8"), "{}\n")
+
+    def test_einzellauf_protokolliert_timeout_und_behaelt_pilot_identitaet(self):
+        for stage in (1, 3):
+            spec = next(b3.faelle(self.catalog, ["S01"], [1], stufe3=stage == 3))
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
+                with patch("b3_lauf.subprocess.run") as process, patch("b3_lauf.protokoll.zeile") as write:
+                    process.side_effect = subprocess.TimeoutExpired("godot", 180)
+                    lauf(spec, root=ROOT, godot="godot-test", logs=Path(tmp), meta={"rev": "test"},
+                         out=Path(tmp) / "out.jsonl", lock=threading.Lock())
+                    self.assertEqual(write.call_args.args[1], 124)
+                    params = json.loads(write.call_args.args[3])
+                    expected = "B3:S01:0:sparse:damage" + (":maze:original" if stage == 3 else "")
+                    self.assertEqual(params["extra"], expected)
+                    command = process.call_args.args[0]
+                    self.assertEqual(command[0], "godot-test")
+                    self.assertEqual(command[command.index("--path") + 1], str(ROOT))
+                    config = next(Path(tmp).glob("S01*.json"))
+                    self.assertEqual(json.loads(config.read_text(encoding="utf-8")), spec)
 
     def test_stufe3_matrix_und_maze_prioritaet(self):
         cases = list(b3.faelle(self.catalog, b3.STUFE3, range(1, 9), stufe3=True))
