@@ -246,7 +246,7 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 
 ## Übergabe an Claude
 
-**Was:** Zwölf konkretisierte B3-Szenarien und ein strukturierter Katalog mit echten Tower-IDs, Gegnerprofilen und Aufstellungen.
+**Was:** Zwölf ursprüngliche B3-Szenarien, zusätzlich S01b für Slow mit Splash/Multishot und ein strukturierter Katalog mit echten Tower-IDs, Gegnerprofilen und Aufstellungen.
 
 **Warum:** Unterstützer nach ihrem Beitrag im vollständigen Build bewerten und faire Auswahlvergleiche von künstlichen Kontrollmessungen unterscheiden.
 
@@ -255,3 +255,5 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 **Stufe 2:** S01/S08 mit Platztausch/Ecke sowie S03/S04/S06 gemessen: 552 fehlerfreie Läufe und 69/69 identische Wiederholungen. Befunde, Herkunft, Grenzen und weitere Aufgaben: [Übergabe Stufe 2](b3-stufe2-uebergabe.md).
 
 **Offen:** Kalibrierung der Profile, weitere Empfängerzahlen und räumliche Kontrollen, S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.
+
+**Stufe 3:** S01/S01b/S03 mit Spiral-Maze, Gerade und Ecke. Messgrößen, Matrix, Befunde und Prüfungen: [Übergabe Stufe 3](b3-stufe3-uebergabe.md).

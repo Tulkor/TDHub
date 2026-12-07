@@ -1,5 +1,7 @@
 # B3 Stufe 2 – Übergabe an Claude
 
+Fortsetzung mit Spiral-Maze und Slow bei Splash/Multishot: [Übergabe Stufe 3](b3-stufe3-uebergabe.md).
+
 Messungen vom 2. Dezember 2026; nach der Pause geprüft und am 7. Dezember 2026 dokumentiert. Eigener Worktree `TDHub-codex-aufgaben`, Branch `codex/b3-stufe2`, Basis `8b9ebb2` auf `claude/balance-testlaeufe`. Umsetzung und Messstand: `520c55f9fa1607e45cd8bc751a722fa6a508afd4`.
 
 ## Auftrag und Umfang
