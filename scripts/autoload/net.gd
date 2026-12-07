@@ -81,6 +81,10 @@ const STATS_WINDOW := 2.0   ## Sekunden, über die Datenrate und Verlust gemitte
 var _pings: Dictionary = {}   ## peer -> geglätteter Ping in ms
 var _ping_timer := 0.0
 var _stats_timer := 0.0
+## Paket 2.4: ENet packt jedes Paket (Bereichscodierer, für kleine Spielpakete gemacht). Beide Seiten brauchen
+## dieselbe Einstellung, sonst verwirft der Empfänger die Pakete.
+var compression := ENetConnection.COMPRESS_RANGE_CODER
+var bytes_total := [0, 0]     ## [empfangen, gesendet] seit dem Start (ENet bzw. Relay), für Tests
 var _bytes := [0, 0]          ## [empfangen, gesendet] im laufenden Fenster (Relay zählt selbst)
 var _relay_bytes := [0, 0]    ## Zählerstand des Relays beim Fensterbeginn
 var _seq: Dictionary = {}     ## Absender -> letzte Nummer einer Gegnermeldung
@@ -152,6 +156,7 @@ func host(port := DEFAULT_PORT) -> Error:
 	if err != OK:
 		_set_status(tr("Hosten fehlgeschlagen (Port %d belegt?)") % port)
 		return err
+	peer.host.compress(compression)
 	multiplayer.multiplayer_peer = peer
 	session = {"id": SaveGame.new_id(), "map": {}, "map_name": "", "started": false, "loaded": false, "players": {}}
 	_set_status(tr("Hoste auf Port %d") % port)
@@ -171,6 +176,7 @@ func join(ip: String, port := DEFAULT_PORT) -> Error:
 	if err != OK:
 		_set_status(tr("Verbinden fehlgeschlagen"))
 		return err
+	peer.host.compress(compression)
 	multiplayer.multiplayer_peer = peer
 	_set_status(tr("Verbinde mit %s …") % ip)
 	connection_changed.emit()
@@ -1240,8 +1246,12 @@ func _stats_tick(real_dt: float) -> void:
 	var mp := multiplayer.multiplayer_peer
 	if mp is ENetMultiplayerPeer and (mp as ENetMultiplayerPeer).host != null:
 		var h: ENetConnection = (mp as ENetMultiplayerPeer).host
-		_bytes[0] += int(h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA))
-		_bytes[1] += int(h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA))
+		var got := int(h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA))
+		var sent := int(h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA))
+		_bytes[0] += got
+		_bytes[1] += sent
+		bytes_total[0] += got
+		bytes_total[1] += sent
 	var c: NetClock = _clock.get_ref() if _clock != null else null
 	if c != null and c.fresh() and c.time() >= 0.0:
 		_buf_sum += c.buffer_ms()
