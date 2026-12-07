@@ -303,6 +303,12 @@ func apply_state(s: Dictionary) -> void:
 	for i in g.lane_paths.size():
 		paths.set_paths(g.lane_paths[i].ground, g.lane_paths[i].air, i)
 	g.board.hover_cell = g.NO_CELL
+	# Vorschau eigener Bauaufträge: weg, sobald der Gem steht oder keine Bauphase mehr ist
+	if g.pending != null:
+		if phase > g.Phase.CHOOSE or g.players[g.local_player].stage != g.Phase.BUILD:
+			g.pending.clear()
+		else:
+			g.pending.confirm(func(a): return g.towers.has(a))
 	# Auswahl aufräumen: entfernte Steine abwählen, eigene neue Runde fertig gesetzt → letzten Gem wählen
 	if g.moving != null and not is_instance_valid(g.moving):
 		g.moving = null
