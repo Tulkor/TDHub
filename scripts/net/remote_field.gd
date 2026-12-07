@@ -1,12 +1,23 @@
 class_name RemoteField
 extends Node3D
 ## Zuschauer-Ansicht: zeigt das Feld eines Mitspielers aus den Daten von net_sync.gd.
-## Tower und Steine werden bei jeder Meldung abgeglichen. Gegner laufen lokal auf dem
-## gemeldeten Weg weiter und werden nur nachkorrigiert (enemy.gd → _remote_step).
+## Tower und Steine werden bei jeder Meldung abgeglichen. Gegner werden etwas verzögert zwischen
+## zwei Meldungen gezeigt (playback_time, enemy.gd → _remote_step); Koop nutzt dieselbe Uhr (coop_sync.gd).
 
 var peer := 0
 var time_scale := 1.0   ## Spieltempo des Mitspielers
-var _clock_offset := INF  ## kleinster Abstand Ortszeit − Sendezeit einer Meldung (ms): die schnellste Meldung
+## Anzeigeverzögerung in echten Sekunden: etwa zwei Gegnerpakete (15 pro Sekunde), damit fast immer eine
+## neuere Meldung da ist, zu der hin gerechnet werden kann (Gaffer on Games: zwei verlorene Pakete überbrücken).
+const DELAY := 0.15
+## Weicht die Abspieluhr mehr als so viele echte Sekunden vom Ziel ab, wird sie gesetzt statt nachgezogen.
+const SNAP := 0.75
+## So stark darf die Abspieluhr schneller oder langsamer laufen, um aufzuholen (Zeitdehnung wie bei Overwatch).
+const MAX_DILATION := 0.1
+var _latest_gt := -1.0      ## neueste Spielzeit des Mitspielers aus einer Meldung
+var _latest_at := 0         ## Ortszeit (µs), als sie ankam
+var _clock := -1.0          ## Abspielzeit in Spielzeit des Mitspielers
+var _clock_frame := -1
+var clock_snaps := 0        ## wie oft die Abspieluhr gesetzt werden musste (Netz-Test)
 var map: MapData
 var map_id := 0
 var field: Dictionary = {}
@@ -81,21 +92,73 @@ func apply_field(f: Dictionary) -> void:
 		towers[k] = t
 
 
-## Wie alt eine Meldung schon ist, in Spielzeit des Mitspielers. Gemessen an der schnellsten Meldung
-## bisher, denn die Uhren beider Rechner kennen einander nicht. Ohne das liefen Gegner nach einer
-## verspäteten Meldung zurück; im 8×-Schnelllauf wären das schnell ein, zwei Towerbreiten.
-func packet_age(packet: Dictionary) -> float:
-	if not packet.has("now"):
-		return 0.0
-	var diff := float(Time.get_ticks_msec() - int(packet.now))
-	# langsam nachgeben, falls eine Uhr etwas schneller geht
-	_clock_offset = minf(_clock_offset + 0.05, diff)
-	return clampf((diff - _clock_offset) / 1000.0, 0.0, 0.5) * time_scale
+## Spielzeit des Mitspielers aus einer Gegnermeldung merken (-1 = Meldung ohne Spielzeit).
+func note_packet(packet: Dictionary) -> float:
+	if not packet.has("gt"):
+		return -1.0
+	var gt := float(packet.gt)
+	if gt > _latest_gt:
+		_latest_gt = gt
+		_latest_at = Time.get_ticks_usec()
+	return gt
+
+
+## Spielzeit des Mitspielers, die gerade gezeigt wird: DELAY hinter seiner geschätzten Jetztzeit. Die Uhr
+## läuft mit dem Spieltempo des Mitspielers und gleicht Schwankungen sanft aus (höchstens MAX_DILATION
+## schneller oder langsamer). Einmal pro Bild weitergestellt. -1 = noch keine Meldung.
+func playback_time() -> float:
+	var frame := Engine.get_process_frames()
+	if frame == _clock_frame or _latest_gt < 0.0:
+		return _clock
+	_clock_frame = frame
+	var ts := maxf(time_scale, 0.01)
+	var real_dt := get_process_delta_time() / maxf(Engine.time_scale, 0.01) if is_inside_tree() else 0.0
+	var since := float(Time.get_ticks_usec() - _latest_at) / 1000000.0
+	var target := _latest_gt + (since - DELAY) * ts
+	if _clock < 0.0 or absf(target - _clock) > SNAP * ts:
+		if _clock >= 0.0:
+			clock_snaps += 1
+		_clock = target
+		return _clock
+	var rate := clampf(1.0 + (target - _clock) / ts * 2.0, 1.0 - MAX_DILATION, 1.0 + MAX_DILATION)
+	_clock += real_dt * ts * rate
+	return _clock
+
+
+## Gegner, die der Mitspieler nicht mehr meldet, erst entfernen, wenn die Anzeige dort angekommen ist.
+## gone: Ids ohne Meldung, gt: Spielzeit der Meldung. Gibt die Ids zurück, die jetzt weg dürfen.
+func gone_now(list: Dictionary, gone: Array, gt: float) -> Array:
+	var out := []
+	var t := playback_time()
+	for id in gone:
+		var e: Enemy = list[id]
+		if e.net_gone_t < 0.0:
+			e.net_gone_t = gt if gt >= 0.0 else 0.0
+		if gt < 0.0 or t < 0.0 or t >= e.net_gone_t:
+			out.append(id)
+	return out
+
+
+## Abgemeldete Gegner, deren Zeit erreicht ist (auch wenn keine Meldungen mehr kommen).
+func expired(list: Dictionary) -> Array:
+	var t := playback_time()
+	var out := []
+	for id in list:
+		var e: Enemy = list[id]
+		if e.net_gone_t >= 0.0 and t >= e.net_gone_t:
+			out.append(id)
+	return out
+
+
+func _process(_delta: float) -> void:
+	for id in expired(enemies):
+		enemies[id].queue_free()
+		enemies.erase(id)
 
 
 func apply_enemies(packet: Dictionary) -> void:
 	time_scale = float(packet.get("ts", 1.0))
-	var age := packet_age(packet)
+	var gt := note_packet(packet)
 	if map == null:
 		return
 	var seen := {}
@@ -117,11 +180,10 @@ func apply_enemies(packet: Dictionary) -> void:
 			e.setup(null, def, o, path_for(bool(def.get("flying", false)), e.lane))
 			e.traveled = float(s[2])
 			enemies[id] = e
-		e.apply_net_state(s, age)
-	for id in enemies.keys():
-		if not seen.has(id):
-			enemies[id].queue_free()
-			enemies.erase(id)
+		e.apply_net_state(s, gt)
+	for id in gone_now(enemies, enemies.keys().filter(func(i): return not seen.has(i)), gt):
+		enemies[id].queue_free()
+		enemies.erase(id)
 	if effects != null:
 		for b in packet.get("b", []):
 			effects.add_beam(b[0], b[1], b[2], str(b[3]) if b.size() > 3 else "")
