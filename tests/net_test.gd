@@ -86,6 +86,7 @@ func _host() -> void:
 			OS.delay_msec(500)
 	check(await _wait(func(): return game.phase != game.Phase.WAVE, 60.0), "Welle beendet (Leben %d)" % game.lives)
 	# Gegner als Kurven (enemy_stream.gd): nur Änderungen statt aller Gegner in jedem Paket
+	print("  Host hat über ENet %d Bytes gesendet (gepackt: %s)" % [Net.bytes_total[1], Net.compression != ENetConnection.COMPRESS_NONE])
 	print("  Gegnerdaten: alle Gegner %d Bytes, als Kurven %d Bytes (%d %%)" % [_bytes_full, _bytes_curve, roundi(100.0 * _bytes_curve / maxf(_bytes_full, 1.0))])
 	check(_bytes_full > 0 and _bytes_curve < _bytes_full * 0.6, "Gegner als Kurven sparen Daten (%d %% der vollen Meldungen)" % roundi(100.0 * _bytes_curve / maxf(_bytes_full, 1.0)))
 	# Client meldet sich ab, wenn er fertig ist

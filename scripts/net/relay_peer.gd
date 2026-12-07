@@ -12,6 +12,8 @@ signal relay_error(code: String)   ## Server lehnt ab: version, unknown_code, ro
 signal welcomed(code: String)      ## im Raum angekommen (Host: Raum eröffnet)
 
 const VERSION := "TDHUB1"
+const PACKED := 0x80     ## Kennung im Modus-Byte: Nutzdaten mit Deflate gepackt (Paket 2.4)
+const PACK_FROM := 96    ## kleinere Pakete lohnen das Packen nicht
 const DEFAULT_PORT := 24565
 const HOST := 1
 const JOIN := 2
@@ -254,7 +256,10 @@ func _frame(kind: int, body: PackedByteArray) -> void:
 				peer_disconnected.emit(p)
 		DATA_IN:
 			if body.size() >= 6:
-				_queue.append([body.decode_s32(0), body[4], body[5], body.slice(6)])
+				var data := body.slice(6)
+				if body[5] & PACKED and data.size() >= 4:
+					data = data.slice(4).decompress(data.decode_u32(0), FileAccess.COMPRESSION_DEFLATE)
+				_queue.append([body.decode_s32(0), body[4], body[5] & ~PACKED, data])
 		ERROR:
 			_fail(body.get_string_from_utf8())
 
@@ -281,6 +286,16 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	head[5] = _mode
 	if _mode != TRANSFER_MODE_RELIABLE and _out.size() > OUT_SKIP_UNRELIABLE:
 		return OK
+	# größere Pakete gepackt (Deflate) verschicken; der Server reicht das Modus-Byte samt Kennung durch
+	if buffer.size() >= PACK_FROM:
+		var z := buffer.compress(FileAccess.COMPRESSION_DEFLATE)
+		if z.size() + 4 < buffer.size():
+			head[5] = _mode | PACKED
+			var size := PackedByteArray()
+			size.resize(4)
+			size.encode_u32(0, buffer.size())
+			_send(DATA, head + size + z)
+			return OK
 	_send(DATA, head + buffer)
 	return OK
 
