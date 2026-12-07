@@ -51,6 +51,8 @@ var _last_in := 0.0
 var _last_ping := 0.0
 var _hello_sent := false
 var _out := PackedByteArray()   ## noch nicht gesendete Bytes
+var bytes_in := 0    ## empfangene Bytes seit dem Verbinden (Netzanzeige, net.gd)
+var bytes_out := 0   ## gesendete Bytes
 ## Ab so vielen wartenden Bytes werden „unreliable“ Pakete ausgelassen.
 const OUT_SKIP_UNRELIABLE := 64 * 1024
 
@@ -148,6 +150,7 @@ func _flush() -> void:
 		_drop()
 		return
 	var sent := int(res[1])
+	bytes_out += sent
 	if sent >= _out.size():
 		_out.clear()
 	elif sent > 0:
@@ -200,6 +203,7 @@ func _poll() -> void:
 		var got := _tcp.get_data(n)
 		if got[0] == OK:
 			_buf.append_array(got[1])
+			bytes_in += (got[1] as PackedByteArray).size()
 			_last_in = _now()
 	_read_frames()
 	if _status == CONNECTION_DISCONNECTED:

@@ -26,6 +26,7 @@ func note(packet: Dictionary) -> float:
 	if not packet.has("gt"):
 		return -1.0
 	var gt := float(packet.gt)
+	Net.use_clock(self)
 	if gt > _latest_gt:
 		_latest_gt = gt
 		_latest_at = Time.get_ticks_usec()
@@ -51,3 +52,15 @@ func time() -> float:
 	var rate := clampf(1.0 + (target - _clock) / ts * 2.0, 1.0 - MAX_DILATION, 1.0 + MAX_DILATION)
 	_clock += real_dt * ts * rate
 	return _clock
+
+
+## Wie weit die Anzeige hinter der neuesten Meldung liegt, in echten ms (negativ = sie rechnet schon voraus).
+func buffer_ms() -> float:
+	if _latest_gt < 0.0 or _clock < 0.0:
+		return NAN
+	return (_latest_gt - _clock) / maxf(time_scale, 0.01) * 1000.0
+
+
+## Kam in der letzten Sekunde eine Meldung (sonst ruht der Mitspieler, z. B. zwischen den Wellen)?
+func fresh() -> bool:
+	return _latest_gt >= 0.0 and Time.get_ticks_usec() - _latest_at < 1000000
