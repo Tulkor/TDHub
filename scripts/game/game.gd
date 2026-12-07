@@ -128,6 +128,8 @@ var local_player := 0
 ## Koop (coop_sync.gd): gemeinsames Feld. mirror: dieser Rechner ist Mitspieler, rechnet nichts selbst,
 ## schickt Befehle an den Host und zeigt dessen Stand.
 var coop: CoopSync = null
+## Koop-Mitspieler: Vorschau eigener Bauaufträge bis zur Bestätigung (pending_build.gd)
+var pending: PendingBuild = null
 var mirror := false
 ## Einstellungen vor Runde 1 (setup_panel.gd) bestätigt; bis dahin ist das Feld gesperrt.
 var setup_done := true
@@ -257,6 +259,10 @@ func _ready() -> void:
 		coop.game = self
 		coop.host = not mirror
 		add_child(coop)
+		if mirror:
+			pending = PendingBuild.new()
+			pending.board = board
+			board.add_child(pending)
 	if Net.is_active():
 		net_sync = NetSync.new()
 		net_sync.game = self
@@ -1393,6 +1399,12 @@ func submit(cmd: Dictionary) -> bool:
 		cmd.player = local_player
 	var ok := true
 	if mirror:
+		# Koop-Mitspieler: eigenen Gem sofort als Vorschau zeigen, bis der Host ihn bestätigt (pending_build.gd)
+		if str(cmd.get("type", "")) == "place" and pending != null:
+			var c: Vector2i = cmd.get("cell", NO_CELL)
+			if pending.covers(c):
+				return false
+			pending.add(c)
 		coop.send(cmd)
 	else:
 		ok = execute(cmd)
