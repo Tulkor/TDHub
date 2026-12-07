@@ -142,7 +142,8 @@ func _ready() -> void:
 	hud = load("res://scripts/heroes/hd_hud.gd").new()
 	hud.game = self
 	add_child(hud)
-	if Session.skip_setup:
+	if Session.skip_setup or Session.quick_restart:
+		Session.quick_restart = false
 		start(clampi(Session.difficulty, 0, cfg.difficulties.size() - 1))
 	else:
 		hud.show_setup()
@@ -1732,7 +1733,7 @@ func leave() -> void:
 
 func restart() -> void:
 	Engine.time_scale = 1.0
-	Session.skip_setup = true
+	Session.quick_restart = true
 	get_tree().reload_current_scene()
 
 

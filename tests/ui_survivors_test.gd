@@ -8,12 +8,6 @@ extends "res://tests/lib/ui_arena.gd"
 func _init() -> void:
 	modus = "survivors"
 	pause_taste = KEY_SPACE
-	bekannt = [
-		# Pausenknopf behält nach dem Klick den Fokus, die Leertaste geht dann an den Knopf statt ans Spiel
-		"Taste Space hebt die Pause auf",
-		# „Nochmal“ setzt Session.skip_setup = true und niemand setzt es zurück
-		"neue Partie zeigt wieder das Startfenster",
-	]
 
 
 func _waffen(g: Node) -> int:

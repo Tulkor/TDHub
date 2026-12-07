@@ -100,6 +100,8 @@ func _head(parent: Node, title: String) -> Label:
 
 func _small_button(text: String, parent: Node, cb: Callable) -> Button:
 	var b := UiUtil.button(text, parent, cb)
+	# Kein Tastaturfokus: sonst landet die Leertaste (Pause) nach einem Klick beim Knopf statt beim Spiel
+	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", HoloTheme.mono())
 	b.add_theme_font_size_override("font_size", 13)
 	return b

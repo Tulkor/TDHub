@@ -127,7 +127,9 @@ func _build_top() -> void:
 	_pause_button = UiUtil.button("Pause", h, func():
 		game.paused = not game.paused
 		refresh())
-	UiUtil.button("Menü", h, toggle_menu)
+	# Kein Tastaturfokus: Leertaste (Ausweichen) und Zahlen gehören dem Spiel, nicht dem zuletzt geklickten Knopf
+	for b in [_early, _pause_button, UiUtil.button("Menü", h, toggle_menu)]:
+		b.focus_mode = Control.FOCUS_NONE
 
 
 func _build_boss() -> void:
@@ -434,9 +436,23 @@ func _open_overlay(width := 520.0) -> VBoxContainer:
 	dim.add_child(center)
 	var p := _panel(center, 22)
 	p.custom_minimum_size.x = width
+	# Höher als das Fenster (z. B. Startfenster mit Baukasten bei 100 % UI): Inhalt scrollt, statt dass Start
+	# und Zurück unter dem Rand liegen
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(scroll)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	p.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(v)
+	var fit := func():
+		if not is_instance_valid(scroll):
+			return
+		var room := scroll.get_viewport_rect().size.y - 2.0 * 22.0 - 40.0
+		scroll.custom_minimum_size.y = minf(v.get_combined_minimum_size().y, maxf(room, 200.0))
+	v.minimum_size_changed.connect(fit)
+	scroll.resized.connect(fit, CONNECT_DEFERRED)
+	fit.call_deferred()
 	return v
 
 

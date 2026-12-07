@@ -8,12 +8,6 @@ extends "res://tests/lib/ui_arena.gd"
 func _init() -> void:
 	modus = "heroes"
 	pause_taste = KEY_P
-	bekannt = [
-		# Startfenster höher als 900 px (UI 100 %), ohne Scrollbereich: Start und Zurück liegen unter dem Rand
-		"Startfenster: alle Knöpfe im Fenster", "Knopf „Start“: ragt aus dem Fenster", "Knopf „Start“ geklickt",
-		# „Nochmal“ setzt Session.skip_setup = true und niemand setzt es zurück
-		"neue Partie zeigt wieder das Startfenster",
-	]
 
 
 func bauen(g: Node) -> void:
