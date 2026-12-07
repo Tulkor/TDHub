@@ -8,11 +8,11 @@ Ohne Stufenflag bleibt die ursprüngliche Pilotmatrix erhalten. Vorher importier
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import hashlib
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import threading
 
@@ -20,13 +20,23 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/testlauf"))
 import protokoll
 from b3_bericht import bericht
+from b3_lauf import lauf
 from b3_layout import MAZE
 from b3_plan import faelle, katalog_pruefen as pruefe_katalog
 
 CATALOG = "docs/balance/b3-szenarien.json"
 CATALOG_INPUTS = (CATALOG, MAZE)
-RUNNER = ("tools/b3_szenarien.py", "tools/testlauf/b3.gd", "tools/testlauf/b3.tscn",
-          "tools/testlauf/b3_bericht.py", "tools/testlauf/b3_layout.py", "tools/testlauf/b3_plan.py", "tools/testlauf/b3_tower.gd", "tools/testlauf/protokoll.py")
+RUNNER = (
+    "tools/b3_szenarien.py",
+    "tools/testlauf/b3.gd",
+    "tools/testlauf/b3.tscn",
+    "tools/testlauf/b3_bericht.py",
+    "tools/testlauf/b3_layout.py",
+    "tools/testlauf/b3_plan.py",
+    "tools/testlauf/b3_lauf.py",
+    "tools/testlauf/b3_tower.gd",
+    "tools/testlauf/protokoll.py",
+)
 PILOT = ("S01", "S02", "S05", "S08")
 STUFE2 = ("S01", "S08", "S03", "S04", "S06")
 STUFE3 = ("S01", "S01b", "S03")
@@ -43,27 +53,49 @@ def katalog_pruefen(catalog, ids):
     pruefe_katalog(catalog, ids, ROOT)
 
 
-def main():
+def liste(text, convert=str):
+    """Nichtleere, eindeutige Kommandozeilen-Auswahl mit klaren Fehlern."""
+    try:
+        parts = [part.strip() for part in text.split(",")]
+        if not all(parts):
+            raise ValueError("leerer Eintrag")
+        values = [convert(part) for part in parts]
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("Ungültige Liste: " + str(error)) from error
+    if len(values) != len(set(values)):
+        raise argparse.ArgumentTypeError("Doppelte Einträge sind nicht erlaubt")
+    return values
+
+
+def argumente(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     stage = parser.add_mutually_exclusive_group()
     stage.add_argument("--stufe2", action="store_true")
     stage.add_argument("--stufe3", action="store_true")
-    parser.add_argument("--layouts", help="z. B. maze oder straight,corner")
-    parser.add_argument("--szenarien")
-    parser.add_argument("--seeds", default="1,2,3,4,5,6,7,8")
+    parser.add_argument("--layouts", type=liste, help="z. B. maze oder straight,corner")
+    parser.add_argument("--szenarien", type=liste)
+    parser.add_argument("--seeds", type=lambda text: liste(text, int), default="1,2,3,4,5,6,7,8")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--aus", default="balance/b3.jsonl")
     parser.add_argument("--md", default="balance/b3.md")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     default_ids = STUFE3 if args.stufe3 else STUFE2 if args.stufe2 else PILOT
-    ids = args.szenarien.split(",") if args.szenarien else list(default_ids)
-    seeds = [int(s) for s in args.seeds.split(",")]
+    ids = args.szenarien if args.szenarien else list(default_ids)
     allowed = (*STUFE3, "S04") if args.stufe3 else default_ids
-    if not ids or set(ids) - set(allowed) or len(seeds) != len(set(seeds)) or args.jobs < 1:
-        parser.error("Unbekannte Szenarien, doppelte Seeds oder jobs < 1")
+    if not ids or set(ids) - set(allowed) or args.jobs < 1:
+        parser.error("Unbekannte Szenarien oder jobs < 1")
+    args.szenarien = ids
+    if Path(args.aus).resolve() == Path(args.md).resolve():
+        parser.error("Rohdaten und Bericht benötigen unterschiedliche Dateipfade")
+    return parser, args
+
+
+def main(argv=None):
+    parser, args = argumente(argv)
+    ids, seeds = args.szenarien, args.seeds
     catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf-8"))
     katalog_pruefen(catalog, ids)
-    layouts_filter = args.layouts.split(",") if args.layouts else None
+    layouts_filter = args.layouts
     if layouts_filter and set(layouts_filter) - set(catalog["layouts"]):
         parser.error("Unbekanntes Layout")
     out = Path(args.aus).resolve()
@@ -74,32 +106,13 @@ def main():
     logs.mkdir(parents=True, exist_ok=True)
     meta = dict(protokoll.meta(), b3_catalog=fingerabdruck(CATALOG_INPUTS),
                 b3_runner=fingerabdruck(RUNNER), b3_catalog_version=catalog["version"])
-    lock = threading.Lock()
-    godot = os.environ.get("GODOT", "godot")
-
-    def run(spec):
-        tag = "{scenario}_{case}_{layout_name}_{permutation}_{profile_name}_{variant}_{seed}".format(**spec)
-        config, log = logs / (tag + ".json"), logs / (tag + ".log")
-        config.write_text(json.dumps(spec), encoding="utf-8")
-        cmd = [godot, "--headless", "--audio-driver", "Dummy", "--fixed-fps", "60", "--path", str(ROOT),
-               "res://tools/testlauf/b3.tscn", "--", "--spec=" + str(config)]
-        with log.open("w", encoding="utf-8") as f:
-            try:
-                code = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=180).returncode
-            except subprocess.TimeoutExpired:
-                code = 124
-        suffix = ":{layout_name}:{permutation}".format(**spec) if args.stufe2 or args.stufe3 else ""
-        p = {"modus": "gemtd", "seed": spec["seed"], "art": "stufe", "wert": 0,
-             "schwierigkeit": "mittel", "aufstieg": 0, "tempo": 1,
-             "extra": "B3:{scenario}:{case}:{profile_name}:{variant}".format(**spec) + suffix}
-        with lock:
-            protokoll.zeile(str(log), code, json.dumps(meta), json.dumps(p), str(out))
-
     cases = list(faelle(catalog, ids, seeds, args.stufe2, args.stufe3, layouts_filter))
     if not cases:
         parser.error("Keine Kombination für diese Auswahl")
     print("B3: %d Fälle; Katalog %s, Runner %s" % (len(cases), meta["b3_catalog"][:12], meta["b3_runner"][:12]), flush=True)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        run = partial(lauf, root=ROOT, godot=os.environ.get("GODOT", "godot"), logs=logs,
+                      meta=meta, out=out, lock=threading.Lock())
         list(pool.map(run, cases))
     runs = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines()]
     text, failed = bericht(runs, meta, len(cases))
