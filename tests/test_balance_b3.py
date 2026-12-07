@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("b3_szenarien", ROOT / "tools/b3_szenarien.py")
 b3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(b3)
-from b3_bericht import bericht, kontraste
+from b3_bericht import bericht, kontraste, entry_distance, paired_entry_distance, aoe_bericht
+from b3_layout import layout_fuer, rasterweg, maze_pruefen
 
 
 class BalanceB3Test(unittest.TestCase):
@@ -29,6 +30,74 @@ class BalanceB3Test(unittest.TestCase):
 
     def test_pilot_bleibt_136_faelle(self):
         self.assertEqual(len(list(b3.faelle(self.catalog, b3.PILOT, range(1, 9)))), 136)
+
+    def test_stufe3_matrix_und_maze_prioritaet(self):
+        cases = list(b3.faelle(self.catalog, b3.STUFE3, range(1, 9), stufe3=True))
+        self.assertEqual(Counter(c["scenario"] for c in cases), {"S01": 288, "S01b": 576, "S03": 144})
+        maze = [c for c in cases if c["layout_name"] == "maze"]
+        self.assertEqual(len(maze), 336)
+        self.assertEqual(cases[0]["layout_name"], "maze")
+        keys = {(c["scenario"], c["case"], c["layout_name"], c["permutation"], c["profile_name"], c["variant"], c["seed"]) for c in cases}
+        self.assertEqual(len(keys), 1008)
+        selected = list(b3.faelle(self.catalog, b3.STUFE3, [1], stufe3=True, layouts_filter=["maze"]))
+        self.assertEqual(len(selected), 42)
+
+    def test_maze_ist_vollstaendig_und_geometrisch_unveraendert(self):
+        maze_pruefen(self.catalog, ROOT)
+        original = self.catalog["layouts"]["maze"]
+        self.assertEqual(len(rasterweg(original)), 344)
+        self.assertEqual(original["slots"], {"D0": [16, 15], "D1": [18, 15], "D2": [16, 17], "D3": [18, 17]})
+        occupied = lambda m: {(x + dx, y + dy) for x, y in m.get("rocks", []) + list(m["slots"].values()) for dx in (0, 1) for dy in (0, 1)}
+        for scenario in ("S03", "S04"):
+            layout = layout_fuer(self.catalog, "maze", scenario)
+            self.assertEqual(occupied(layout), occupied(original))
+            self.assertEqual(rasterweg(layout), original["weg"])
+            self.assertEqual(layout["slots"]["I2"], [17, 20])
+            self.assertEqual(len(layout["slots"]), 5)
+        self.assertEqual(len(original["slots"]), 4)
+
+    def test_maze_quelle_und_katalog_duerfen_nicht_auseinanderlaufen(self):
+        self.catalog["layouts"]["maze"]["weg"][1] = [99, 99]
+        with self.assertRaisesRegex(ValueError, "Maze-Datei"):
+            maze_pruefen(self.catalog, ROOT)
+
+    def test_aoe_vergleiche_behalten_towerzahl_und_slow_kontrolle(self):
+        cases = list(b3.faelle(self.catalog, ["S01b"], [1], stufe3=True))
+        for c in cases:
+            self.assertEqual(len(c["build"]), 2)
+            self.assertIn(c["build"]["D0"], ("ruby:2", "topaz:2"))
+            if c["variant"] == "control_0":
+                self.assertEqual(c["build"]["D1"], "sapphire:2")
+                self.assertEqual(c["remove"], {"D1": ["slow"]})
+
+    def test_eintrittsabstaende_trennen_einzelgegner_und_wiedereintritt(self):
+        isolated = {"range_entries": [{"first": True, "nearest_world": None}]}
+        self.assertIsNone(entry_distance(isolated))
+        entries = {"range_entries": [{"first": True, "nearest_world": 0.5, "nearest_path_gap": 100},
+                                     {"first": False, "nearest_world": 0.1, "nearest_path_gap": 0.2}]}
+        self.assertEqual(entry_distance(entries), 0.5)
+        self.assertAlmostEqual(entry_distance(entries, first=False), 0.3)
+        self.assertEqual(entry_distance(entries, "nearest_path_gap"), 100)
+
+    def test_multishot_bericht_zeigt_ziele_pro_zyklus_statt_pro_einzelschuss(self):
+        t = {"tower": "topaz:2", "attack_cycles": 3, "attacks": 15, "mean_damaged_targets_per_cycle": 5,
+             "hit_metric_supported": True, "range_entries": []}
+        r = {"leaks": 0, "towers": {"D0": t}}
+        key = ("S01b", 1, "maze", "original", "dense")
+        groups = {key + ("support",): [r]}
+        index = {key: {("support", 1): r, ("control_0", 1): r, ("damage", 1): r}}
+        text = "\n".join(aoe_bericht(groups, index))
+        self.assertIn("| 3 | 15 | 5.000 (1/1)", text)
+        self.assertIn("– (0/1)", text)
+
+    def test_paarung_der_abstaende_verwendet_gleiche_gegner(self):
+        a = {"range_entries": [{"spawn": 1, "first": True, "nearest_world": 1.0},
+                               {"spawn": 2, "first": True, "nearest_world": 100.0}]}
+        b = {"range_entries": [{"spawn": 1, "first": True, "nearest_world": 0.2},
+                               {"spawn": 3, "first": True, "nearest_world": 0.4}]}
+        distance, n = paired_entry_distance(a, b)
+        self.assertAlmostEqual(distance, 0.8)
+        self.assertEqual(n, 1)
 
     def test_platztausch_belaesst_rollen_und_kontrolle_am_selben_tower(self):
         before = copy.deepcopy(self.catalog)
