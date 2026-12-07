@@ -70,6 +70,49 @@ class BalanceB3Test(unittest.TestCase):
         self.assertEqual(args.szenarien, ["S01b", "S03"])
         self.assertEqual(args.seeds, [2, 1])
 
+    def test_cli_schuetzt_bestehenden_bericht_und_jsonl_ziel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            existing = Path(tmp) / "historisch.md"
+            existing.write_text("Referenz", encoding="utf-8")
+            for target in (existing, Path(tmp) / "neu.JSONL"):
+                errors = io.StringIO()
+                with self.subTest(target=target), redirect_stderr(errors), patch.object(b3, "lauf") as run:
+                    with self.assertRaises(SystemExit) as error:
+                        b3.main(["--aus=" + str(Path(tmp) / "roh.jsonl"), "--md=" + str(target)])
+                    self.assertEqual(error.exception.code, 2)
+                    run.assert_not_called()
+                self.assertIn("neue Datei", errors.getvalue())
+            self.assertEqual(existing.read_text(encoding="utf-8"), "Referenz")
+            self.assertFalse((Path(tmp) / "neu.JSONL").exists())
+
+    def test_gleiche_dateinamen_in_anderen_ordnern_haben_getrennte_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "a" / "messung.jsonl"
+            second = Path(tmp) / "b" / "messung.jsonl"
+            self.assertNotEqual(b3.logordner(first), b3.logordner(second))
+            self.assertEqual(b3.logordner(first), b3.logordner(first.parent / "." / first.name))
+
+    def test_inzwischen_angelegter_bericht_wird_nicht_ueberschrieben(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, target = Path(tmp) / "roh.jsonl", Path(tmp) / "bericht.md"
+
+            def execute(spec, **kwargs):
+                kwargs["out"].write_text("{}\n", encoding="utf-8")
+
+            def report(*args):
+                target.write_text("Anderer Bericht", encoding="utf-8")
+                return "Neuer Bericht", False
+
+            errors = io.StringIO()
+            with redirect_stderr(errors), patch.object(b3, "faelle", return_value=[{}]), \
+                    patch.object(b3, "lauf", side_effect=execute), patch.object(b3, "bericht", side_effect=report):
+                with self.assertRaises(SystemExit) as error:
+                    b3.main(["--aus=" + str(out), "--md=" + str(target)])
+                self.assertEqual(error.exception.code, 2)
+            self.assertIn("inzwischen angelegt", errors.getvalue())
+            self.assertEqual(target.read_text(encoding="utf-8"), "Anderer Bericht")
+            self.assertEqual(out.read_text(encoding="utf-8"), "{}\n")
+
     def test_einzellauf_protokolliert_timeout_und_behaelt_pilot_identitaet(self):
         for stage in (1, 3):
             spec = next(b3.faelle(self.catalog, ["S01"], [1], stufe3=stage == 3))

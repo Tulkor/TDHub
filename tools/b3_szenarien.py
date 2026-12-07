@@ -53,6 +53,12 @@ def katalog_pruefen(catalog, ids):
     pruefe_katalog(catalog, ids, ROOT)
 
 
+def logordner(out):
+    """Gleiche Dateinamen in verschiedenen Zielordnern getrennt halten."""
+    identity = hashlib.sha256(str(out.resolve()).encode()).hexdigest()[:16]
+    return ROOT / ".godot/b3" / (out.stem + "-" + identity)
+
+
 def liste(text, convert=str):
     """Nichtleere, eindeutige Kommandozeilen-Auswahl mit klaren Fehlern."""
     try:
@@ -87,6 +93,9 @@ def argumente(argv=None):
     args.szenarien = ids
     if Path(args.aus).resolve() == Path(args.md).resolve():
         parser.error("Rohdaten und Bericht benötigen unterschiedliche Dateipfade")
+    target = Path(args.md)
+    if target.exists() or target.suffix.lower() == ".jsonl":
+        parser.error("Bericht benötigt eine neue Datei und darf keine JSONL-Datei sein")
     return parser, args
 
 
@@ -102,7 +111,7 @@ def main(argv=None):
     if out.exists():
         parser.error("Ergebnisdatei existiert bereits; für einen neuen Lauf einen neuen Namen verwenden")
     out.parent.mkdir(parents=True, exist_ok=True)
-    logs = ROOT / ".godot/b3" / out.stem
+    logs = logordner(out)
     logs.mkdir(parents=True, exist_ok=True)
     meta = dict(protokoll.meta(), b3_catalog=fingerabdruck(CATALOG_INPUTS),
                 b3_runner=fingerabdruck(RUNNER), b3_catalog_version=catalog["version"])
@@ -118,7 +127,11 @@ def main(argv=None):
     text, failed = bericht(runs, meta, len(cases))
     target = Path(args.md)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
+    try:
+        with target.open("x", encoding="utf-8") as report:
+            report.write(text)
+    except FileExistsError:
+        parser.error("Berichtsdatei wurde inzwischen angelegt; Rohdaten bleiben erhalten")
     print("B3: %d Läufe, %s; Bericht %s" % (len(runs), "FEHLER" if failed else "OK", target))
     return 1 if failed else 0
 

@@ -1,5 +1,7 @@
 # Spezialwerkzeuge (Build, Release, Editoren, Effekte, Modelle, WC3)
 
+- B3-Dateiziele (Review PR #156): `--md` muss neu sein und darf nicht auf `.jsonl` enden; exklusives Anlegen schützt auch vor zwischenzeitlich entstandenen Dateien. Für weitere Berichte einen neuen Namen wählen. Der Logordner enthält zusätzlich einen Hash des vollständig aufgelösten Rohdatenpfads, damit gleiche Dateinamen in verschiedenen Zielordnern getrennt bleiben.
+
 - B3-Einzellauf: `b3_lauf.py` erhält Repository-Pfad, Godot, Logziel, Metadaten und Schreibsperre explizit. Der CLI-Starter weist leere/doppelte Listen und identische Rohdaten-/Berichtspfade vor dem Prozessstart ab. Bestehende Pilot-Identitäten bleiben ohne Layoutsuffix; Stufe 2/3 behalten Layout und Platzierung im Protokollschlüssel. Timeout bleibt Abbruchcode 124. CLI- und Timeout-Regressionen liegen in `tests/test_balance_b3.py`.
 
 - B3-Struktur: `tools/b3_szenarien.py` hält CLI, Prozessausführung und Protokollierung; `tools/testlauf/b3_plan.py` erzeugt Versuchspläne und prüft Rezeptinventare mit explizitem Repository-Pfad. `b3_layout.py` bleibt für Geometrie zuständig. In `b3.gd` sind Spielaufbau, Towerbelegung, Weg-/Auraprüfung und Towerauswertung eigene Funktionen; die zeitliche Reihenfolge der Simulation bleibt erhalten. `b3_bericht.py` bündelt Seed-Paarung in `paare()` und trennt den optionalen S06-Ratenbericht. Neue ausführbare Module immer in `RUNNER` aufnehmen; historische Messdateien behalten ihre ursprünglichen Fingerabdrücke.
