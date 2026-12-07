@@ -25,7 +25,13 @@ var game: MaulGame
 var host := true
 ## Wohin ein Mitspieler seine Befehle schickt (Tests verbinden zwei Spiele direkt).
 var command_sink: Callable = func(cmd: Dictionary): Net.send_coop_command(cmd)
+## Wohin der Host seine Gegnermeldungen schickt (Tests verbinden zwei Spiele direkt).
+var enemy_sink: Callable = func(p: Dictionary): Net.send_coop_enemies(p)
 var enemies: Dictionary = {}   ## Mitspieler: net_id → MaulEnemy
+## Host: meldet Gegner nur bei Abweichung von ihrer Geraden (maul_stream.gd)
+var stream := MaulStream.new()
+## Mitspieler: zuletzt gemeldeter Zustand je Gegner, auch außerhalb der Welle: net_id → [Zustand, Spielzeit]
+var _known: Dictionary = {}
 
 var _beams: Array = []
 var _last_hash := 0
@@ -46,7 +52,9 @@ func _ready() -> void:
 	process_priority = 100
 	if host:
 		Net.coop_command.connect(_on_net_command)
-		Net.coop_ready.connect(func(peer): Net.send_coop_state(peer, snapshot()))
+		Net.coop_ready.connect(func(peer):
+			stream.reset()
+			Net.send_coop_state(peer, snapshot()))
 	else:
 		Net.coop_state.connect(apply_state)
 		Net.coop_enemies.connect(apply_enemies)
@@ -78,10 +86,10 @@ func _process(delta: float) -> void:
 	if _enemy_timer <= 0.0:
 		_enemy_timer = ENEMY_INTERVAL
 		var p := enemy_packet()
-		if not p.e.is_empty() or not p.u.is_empty() or not p.b.is_empty() or _sent_enemies:
-			Net.send_coop_enemies(p)
+		if not p.ids.is_empty() or not p.u.is_empty() or not p.b.is_empty() or _sent_enemies:
+			enemy_sink.call(p)
 			_seq += 1
-		_sent_enemies = not p.e.is_empty() or not p.u.is_empty()
+		_sent_enemies = not p.ids.is_empty() or not p.u.is_empty()
 
 
 # --- Host ------------------------------------------------------------------------
@@ -155,18 +163,11 @@ static func structure_hash(s: Dictionary) -> int:
 
 
 func enemy_packet() -> Dictionary:
-	var list := []
-	for e in game.enemies:
-		if e.dead:
-			continue
-		var flags := (1 if e.flying else 0) | (2 if e.boss else 0) | (4 if e.invisible else 0) | (8 if e.ghost else 0) \
-				| (16 if e.bar_shown else 0)
-		list.append([e.net_id, snappedf(e.pos.x, 0.01), snappedf(e.pos.y, 0.01), roundf(e.hp), roundf(e.max_hp), flags,
-			e.color.to_html(false), e.size, e.armor_type, e.visual_status_flags()])
 	var units := []
 	for u in game.units:
 		units.append(u.net_state())
-	var p := {"e": list, "u": units, "b": _beams, "q": _queue_left(), "gt": _gt, "ts": Engine.time_scale, "n": _seq}
+	var p := stream.encode(game.enemies, _gt)
+	p.merge({"u": units, "b": _beams, "q": _queue_left(), "gt": _gt, "ts": Engine.time_scale, "n": _seq})
 	_beams = []
 	return p
 
@@ -329,10 +330,26 @@ func apply_enemies(packet: Dictionary) -> void:
 	var gt := clock.note(packet)
 	clock.time_scale = float(packet.get("ts", Engine.time_scale))
 	var seen := {}
+	var states: Array = packet.get("e", [])
+	var times: Array = Array(packet.get("k", []))
+	for i in states.size():
+		var s: Array = states[i]
+		_known[int(s[0])] = [s, float(times[i]) if i < times.size() else gt]
+	var ids: Array = Array(packet.get("ids", [])) if packet.has("ids") else states.map(func(s): return int(s[0]))
+	for id in ids:
+		seen[int(id)] = true
+	for id in _known.keys():
+		if not seen.has(id):
+			_known.erase(id)
 	if g.phase == MaulGame.Phase.WAVE:
-		for s in packet.get("e", []):
-			var id := int(s[0])
-			seen[id] = true
+		var fresh := {}
+		for s in states:
+			fresh[int(s[0])] = true
+		for id in seen:
+			if not _known.has(id):
+				continue
+			var s: Array = _known[id][0]
+			var k: float = _known[id][1]
 			var e: MaulEnemy = enemies.get(id)
 			var at := Vector2(float(s[1]), float(s[2]))
 			if e == null:
@@ -349,14 +366,19 @@ func apply_enemies(packet: Dictionary) -> void:
 				e.pos = at
 				enemies[id] = e
 				g.enemies.append(e)
-			if s.size() > 9:
+				fresh[id] = true
+			if fresh.has(id):
 				e.apply_status_flags(int(s[9]))
-			e.net_pos = at
+				e.net_bar = int(s[5]) & 16 != 0
+				e.max_hp = float(s[4])
+				e.hp = float(s[3])
+				if gt >= 0.0:
+					e.net_track.add(k, at)
 			if gt >= 0.0:
-				e.net_track.add(gt, at)
-			e.net_bar = int(s[5]) & 16 != 0
-			e.max_hp = float(s[4])
-			e.hp = float(s[3])
+				e.net_track.add(gt, MaulStream.predict(s, k, gt), true)
+			e.net_pos = MaulStream.predict(s, k, gt) if gt >= 0.0 else at
+			if fresh.has(id) and e.net_track.samples.size() <= 2 and clock.time() >= 0.0:
+				e.pos = e.net_track.at(clock.time(), clock.time_scale)   # neu: gleich dort, wo die Anzeige steht
 	# Nicht mehr gemeldete Gegner erst entfernen, wenn die Anzeige ihre Zeit erreicht hat (_drop_gone)
 	for id in enemies.keys():
 		if not seen.has(id):
@@ -408,6 +430,7 @@ func _drop_gone() -> void:
 
 
 func _clear_enemies() -> void:
+	_known.clear()
 	for e in enemies.values():
 		game.enemies.erase(e)
 		e.queue_free()

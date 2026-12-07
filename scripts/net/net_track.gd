@@ -9,19 +9,27 @@ const MAX_SAMPLES := 24
 const MAX_SPEED := 15.0   ## Towerbreiten pro Spielsekunde; schneller = Teleport
 const MAX_AHEAD := 0.3
 
-var samples: Array = []   ## [Spielzeit, Vector2], aufsteigend
+var samples: Array = []   ## [Spielzeit, Vector2(, true = weitergerechnet)], aufsteigend
 var gone_t := -1.0        ## nicht mehr gemeldet ab dieser Spielzeit
 
 
-func add(gt: float, p: Vector2) -> void:
+## synthetic: vom Mitspieler selbst auf der zuletzt gemeldeten Geraden weitergerechnet (maul_stream.gd). Eine echte
+## Meldung ersetzt alle weitergerechneten Stellen, die neuer sind als sie.
+func add(gt: float, p: Vector2, synthetic := false) -> void:
 	gone_t = -1.0
+	if not synthetic:
+		while not samples.is_empty() and float(samples[-1][0]) > gt and samples[-1].size() > 2:
+			samples.pop_back()
 	var i := samples.size()
 	while i > 0 and float(samples[i - 1][0]) > gt:
 		i -= 1
+	var sample := [gt, p, true] if synthetic else [gt, p]
 	if i > 0 and is_equal_approx(float(samples[i - 1][0]), gt):
-		samples[i - 1] = [gt, p]
+		if synthetic and samples[i - 1].size() == 2:
+			return   # echte Meldung zur selben Zeit gilt
+		samples[i - 1] = sample
 		return
-	samples.insert(i, [gt, p])
+	samples.insert(i, sample)
 	while samples.size() > MAX_SAMPLES:
 		samples.pop_front()
 
