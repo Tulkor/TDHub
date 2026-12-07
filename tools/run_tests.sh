@@ -48,7 +48,16 @@ run_one() {  # name scene [args...]
   local name=$1 scene=$2; shift 2
   local log="$LOG_DIR/$name.log"
   local t0=$SECONDS
-  timeout 900 "$GODOT" --headless --path . "res://tests/$scene.tscn" "$@" >"$log" 2>&1
+  # "## Profil: eigen" im Testkopf: eigenes, leeres user:// (Spielstände, Profil), damit parallele Tests sich nicht
+  # gegenseitig den jüngsten Spielstand o. Ä. unterschieben (UI-Tests speichern und laden über die Oberfläche)
+  local envs=()
+  if head -n 6 "tests/$scene.gd" 2>/dev/null | grep -q '^## Profil: eigen'; then
+    local d="$LOG_DIR/profil-$name"
+    rm -rf "$d"; mkdir -p "$d"
+    d=$(cd "$d" && { pwd -W 2>/dev/null || pwd; })  # absolut, unter Git Bash als Windows-Pfad
+    envs=(env APPDATA="$d" XDG_DATA_HOME="$d")
+  fi
+  "${envs[@]}" timeout 900 "$GODOT" --headless --path . "res://tests/$scene.tscn" "$@" >"$log" 2>&1
   summary "$name" "$log" $? $t0
 }
 

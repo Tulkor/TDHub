@@ -53,6 +53,9 @@ var load_state: Dictionary = {}
 var save_id := ""
 ## Tests: Einstellungen vor Runde 1 überspringen (Schwierigkeit und Wertung wie gerade in Session).
 var skip_setup := false
+## „Nochmal“ in Bollwerk/Survivors: die neue Partie startet einmal ohne Startfenster (gleiche Wahl).
+## Anders als skip_setup gilt das nur für diese eine Partie, danach zeigen alle Modi wieder ihr Startfenster.
+var quick_restart := false
 ## Koop (gemeinsames Feld), nur fürs nächste Spiel: {role: "host"/"client", player: Spielernummer, names: [..]}.
 var coop: Dictionary = {}
 ## Wohin "Zurück" im Spiel führt.
