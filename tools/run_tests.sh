@@ -54,6 +54,7 @@ run_one() {  # name scene [args...]
   if head -n 6 "tests/$scene.gd" 2>/dev/null | grep -q '^## Profil: eigen'; then
     local d="$LOG_DIR/profil-$name"
     rm -rf "$d"; mkdir -p "$d"
+    d=$(cd "$d" && { pwd -W 2>/dev/null || pwd; })  # absolut, unter Git Bash als Windows-Pfad
     envs=(env APPDATA="$d" XDG_DATA_HOME="$d")
   fi
   "${envs[@]}" timeout 900 "$GODOT" --headless --path . "res://tests/$scene.tscn" "$@" >"$log" 2>&1
