@@ -38,8 +38,9 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _ready() -> void:
-	RunHistory.path = "user://test_run_history.json"
-	Profile.dir = "user://test_profile"
+	# Eigene Dateien je UI-Test: smoke/ux prüfen die gemeinsame Test-Run-History und laufen parallel
+	RunHistory.path = "user://test_ui_run_history_" + modus + ".json"
+	Profile.dir = "user://test_ui_profile_" + modus
 	szene_pfad = str(Database.mode(modus).get("scene", ""))
 	ui = UiTreiber.new(self)
 	await get_tree().process_frame
@@ -206,6 +207,8 @@ func speichern_und_weiterspielen(g: Node) -> Node:
 	else:
 		print("HINWEIS jüngerer Spielstand eines anderen Tests, lade über „Spiel laden“")
 		await ui.klick_text("Spiel laden")
+		# Liste und Reihenfolge im selben Bild lesen, sonst kann ein parallel gespeicherter Stand dazwischenrutschen
+		m.loader.refresh()
 		var ids: Array = SaveGame.list().map(func(e): return str(e.id))
 		var i := ids.find(id)
 		var cards: Array = m.loader._list.get_children()
@@ -217,8 +220,8 @@ func speichern_und_weiterspielen(g: Node) -> Node:
 			scroll.ensure_control_visible(cards[i])
 			await ui.frames(2)
 		await ui.klick_text("Laden", cards[i])
-	if not await ui.warte_szene(szene_pfad):
-		check(false, "Weiterspielen lädt den Modus")
+	if not await ui.warte_szene(szene_pfad, 60.0):
+		check(false, "Weiterspielen lädt den Modus (geladen: %s, Stand %s statt %s)" % [ui.szene().scene_file_path if ui.szene() else "nichts", Session.save_id, id])
 		return null
 	await ui.frames(5)
 	var neu: Node = ui.szene()

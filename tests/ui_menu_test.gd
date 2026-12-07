@@ -23,8 +23,9 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _ready() -> void:
-	RunHistory.path = "user://test_run_history.json"
-	Profile.dir = "user://test_profile"
+	# Eigene Dateien je UI-Test: smoke/ux prüfen die gemeinsame Test-Run-History und laufen parallel
+	RunHistory.path = "user://test_ui_run_history_menu.json"
+	Profile.dir = "user://test_ui_profile_menu"
 	ui = UiTreiber.new(self)
 	await get_tree().process_frame
 	ui.platzhalter()
