@@ -306,9 +306,22 @@ func _coop_tests() -> void:
 	client.set_show_all_paths(false)
 	check(client.board.path_points.size() == own_paths, "Knopf blendet sie wieder aus")
 	client.sync.command_sink = func(cmd): host.sync.receive(1, _wire(cmd))
+	# Gegnermeldungen laufen wie im Spiel alle 1/15 s; gezählt wird, wie viel kleiner sie als Geraden sind
+	var bytes := [0, 0]
+	host.sync.enemy_sink = func(p: Dictionary):
+		bytes[0] += var_to_bytes(p).size()
+		var full := []
+		for e in host.enemies:
+			if not e.dead:
+				full.append(MaulStream.state(e))
+		var all := p.duplicate()
+		all.erase("ids")
+		all.erase("k")
+		all.e = full
+		bytes[1] += var_to_bytes(all).size()
+		client.sync.apply_enemies(_wire(p))
 	var pump := func():
 		client.sync.apply_state(_wire(host.sync.snapshot()))
-		client.sync.apply_enemies(_wire(host.sync.enemy_packet()))
 	host.start_game("hm", 1, "group")
 	pump.call()
 	check(client.phase == MaulGame.Phase.COUNTDOWN, "Mitspieler sieht den Countdown")
@@ -337,6 +350,7 @@ func _coop_tests() -> void:
 	for i in 30:
 		await get_tree().process_frame
 	pump.call()
+	await _wait_frames(func(): return not client.enemies.is_empty(), 60)
 	check(client.phase == MaulGame.Phase.WAVE and client.level == 1, "Mitspieler sieht Level 1")
 	check(client.enemies.size() == host.enemies.size() and client.enemies.size() > 0, "Gegner gespiegelt: %d" % client.enemies.size())
 	# Anzeige beim Mitspieler: zwischen zwei Meldungen mit Spielzeit des Hosts (net_track.gd), kein Ruckeln
@@ -344,8 +358,6 @@ func _coop_tests() -> void:
 	var last := {}
 	for i in 90:
 		await get_tree().process_frame
-		if i % 4 == 0:
-			client.sync.apply_enemies(_wire(host.sync.enemy_packet()))
 		for e in client.enemies:
 			if last.has(e) and is_instance_valid(e):
 				var d: float = e.pos.distance_to(last[e])
@@ -355,6 +367,14 @@ func _coop_tests() -> void:
 	var tracked: Array = client.enemies.filter(func(e): return e.net_track.samples.size() >= 2)
 	check(not tracked.is_empty() and client.sync.clock.time() > 0.0, "Mitspieler: Gegner mit Zeitstempeln gepuffert (%d)" % tracked.size())
 	check(max_step < 0.3, "Mitspieler: Gegner laufen ohne Sprünge (größter Schritt %.3f)" % max_step)
+	var off := 0.0
+	for e in client.enemies:
+		var h = host.enemies.filter(func(x): return x.net_id == e.net_id)
+		if not h.is_empty():
+			off = maxf(off, MaulStream.predict(client.sync._known[e.net_id][0], client.sync._known[e.net_id][1], host.sync._gt).distance_to(h[0].pos))
+	print("  Maul-Gegnerdaten: alle %d Bytes, als Geraden %d Bytes (%d %%), größte Abweichung %.3f" % [bytes[1], bytes[0], 100 * bytes[0] / maxi(bytes[1], 1), off])
+	check(bytes[0] < bytes[1] * 0.7, "Mitspieler: Gegner als Geraden sparen Daten (%d %%)" % (100 * bytes[0] / maxi(bytes[1], 1)))
+	check(off < 0.5, "Mitspieler: weitergerechnete Gegner stehen fast wie beim Host (%.3f)" % off)
 	var tr := NetTrack.new()
 	tr.add(0.0, Vector2.ZERO)
 	tr.add(0.2, Vector2(2, 0))
@@ -602,5 +622,13 @@ func _team_tests() -> void:
 
 
 ## Wie über das Netz: als Bytes und zurück, damit nichts geteilt wird.
+func _wait_frames(cond: Callable, frames: int) -> bool:
+	for i in frames:
+		if cond.call():
+			return true
+		await get_tree().process_frame
+	return cond.call()
+
+
 func _wire(v):
 	return bytes_to_var(var_to_bytes(v))
