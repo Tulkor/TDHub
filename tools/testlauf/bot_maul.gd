@@ -1,5 +1,5 @@
 extends "res://tools/testlauf/bot_basis.gd"
-## Shopping-Maul-Bot (Normal, 150 Leben, Gruppenmodus, solo, zufällige Standard-Filiale je Lauf).
+## Shopping-Maul-Bot (Schwierigkeit aus testlauf.gd, Gruppenmodus, solo, zufällige Standard-Filiale je Lauf).
 ## Keine Items, Forschung, Teampunkte oder Einheiten.
 ## Stufe 1: kauft zufällige bezahlbare Tower und stellt sie zufällig ins eigene Gebiet.
 ## Stufe 2: kauft den Tower mit dem besten Schaden je Gold und stellt ihn an den Weg.
@@ -13,15 +13,7 @@ var zone_rect: Rect2i
 
 func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 	stufe = st
-	Session.game_kind = "shoppingmaul"
-	Session.skip_setup = true
-	game = load("res://scenes/maul_game.tscn").instantiate()
-	add_child(game)
-	await get_tree().process_frame
-	var shops: Array = MaulData.shops().filter(func(s): return s.kind == "standard").map(func(s): return str(s.id))
-	shop_id = str(args.get("filiale", shops[sd % shops.size()]))
-	game.start_game(shop_id, 1, "group")
-	zone_rect = game.map.zones[game.players[0].zone].rect
+	await start(sd, args)
 	var lives_start: int = game.lives
 	Engine.time_scale = tempo
 	var frames := 0
@@ -51,7 +43,7 @@ func play(st: int, sd: int, tempo: float, args: Dictionary) -> Dictionary:
 	var towers := {}
 	for t in game.towers.values():
 		towers[t.tower_id] = int(towers.get(t.tower_id, 0)) + 1
-	return {"sieg": game.phase == MaulGame.Phase.VICTORY, "welle": mini(game.level, game.levels.size()),
+	return {"beendet": game.phase >= MaulGame.Phase.GAME_OVER, "sieg": game.phase == MaulGame.Phase.VICTORY, "welle": mini(game.level, game.levels.size()),
 		"wellen": game.levels.size(), "leben_start": lives_start, "leben": game.lives, "verluste": list, "typen": range(1, game.levels.size() + 1).map(func(n): return str(game.level_def(n).get("kind", ""))),
 		"tower": towers, "gold": game.players[0].gold, "filiale": shop_id}
 
@@ -140,6 +132,7 @@ func _need() -> Array:
 
 ## Ein Kauf oder Ausbau; false, wenn nichts mehr geht.
 func _act() -> bool:
+	wurf()
 	if game.phase == MaulGame.Phase.SETUP or game.phase >= MaulGame.Phase.GAME_OVER:
 		return false
 	var gold: int = game.players[0].gold
@@ -255,3 +248,19 @@ func _maze_spot(id: String) -> Vector2i:
 			best = l - base
 			out = a
 	return out
+
+
+## Spiel anlegen und einstellen (Schwierigkeit diff, Aufstieg), ohne zu spielen; auch für druck.gd.
+func start(sd: int, args: Dictionary) -> void:
+	Session.game_kind = "shoppingmaul"
+	Session.skip_setup = true
+	cp_vormerken()
+	game = load("res://scenes/maul_game.tscn").instantiate()
+	add_child(game)
+	await get_tree().process_frame
+	var shops: Array = MaulData.shops().filter(func(s): return s.kind == "standard").map(func(s): return str(s.id))
+	shop_id = str(args.get("filiale", shops[sd % shops.size()]))
+	if not geladen:
+		game.start_game(shop_id, diff_index("maul"), "group")
+	take_ascension()
+	zone_rect = game.map.zones[game.players[0].zone].rect

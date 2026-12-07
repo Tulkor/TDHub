@@ -2,7 +2,7 @@ extends Node
 ## Lauf: fest (Name spaet)
 ## Modi: gemtd
 ## Balance-Check späte Wellen: wie viel Prozent der Gesamt-HP einer Welle schafft ein einzelner Tower?
-## Start: godot --headless --fixed-fps 60 --path . res://tests/late_balance_test.tscn -- [--tower=gold:1] [--waves=30,35]
+## Start: godot --headless --fixed-fps 60 --path . res://tests/late_balance_test.tscn -- [--seed=1] [--tower=gold:1] [--waves=30,35]
 ##        [--scenarios=normal,mass,boss] [--absolute] [--trap-passes=3]
 ## Szenarien mit gleicher Gesamt-HP wie die Welle: normal (wie in der Wellendatei),
 ## mass (30 Gegner dicht hintereinander) und boss (ein einzelner Gegner mit der ganzen HP).
@@ -30,6 +30,13 @@ func _ready() -> void:
 	var configs := []
 	var waves := WAVES
 	var scenarios := ["normal"]
+	# Zufall reproduzierbar: --seed=N, sonst ein zufälliger, der ausgegeben wird (zum Wiederholen)
+	var lauf_seed := randi()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			lauf_seed = int(arg.substr(7))
+	seed(lauf_seed)
+	print("SEED ", lauf_seed)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--tower="):
 			var p := arg.substr(8).split(":")

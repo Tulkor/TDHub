@@ -1,0 +1,30 @@
+{
+	"_hinweis": "Feste Vergleichsszenarien für tools/testlauf.sh --szenario=<name>. Vorher und nachher dasselbe Szenario laufen lassen, dann tools/testlauf/vergleich.py. Weitere Argumente hinter --szenario überschreiben die Werte hier (z. B. eigener Modus als erstes Argument). seeds_nachladen: zusätzliche Seeds, wenn der Vergleich 'unklar' meldet.",
+	"schnell": {
+		"beschreibung": "Rauchtest aller sieben Modi: Stufe 3, Mittel, 3 Seeds.",
+		"modi": "gemtd eevetd shoppingmaul randgruppen youtd survivors bollwerk",
+		"stufen": "3",
+		"seeds": "1,2,3",
+		"schwierigkeiten": "mittel",
+		"aufstiege": "0",
+		"seeds_nachladen": "4,5,6,7,8"
+	},
+	"standard": {
+		"beschreibung": "Vorher/nachher-Vergleich nach einer Balance-Änderung: alle Modi, solider und sehr guter Bot, Mittel, 8 Seeds.",
+		"modi": "gemtd eevetd shoppingmaul randgruppen youtd survivors bollwerk",
+		"stufen": "2,4",
+		"seeds": "1,2,3,4,5,6,7,8",
+		"schwierigkeiten": "mittel",
+		"aufstiege": "0",
+		"seeds_nachladen": "9,10,11,12,13,14,15,16"
+	},
+	"schwierigkeit": {
+		"beschreibung": "Schwierigkeitsleiter der fünf Tower-Modi: Einfach/Mittel/Schwer und Schwer +5, guter Bot, 5 Seeds.",
+		"modi": "gemtd eevetd shoppingmaul randgruppen youtd",
+		"stufen": "3",
+		"seeds": "1,2,3,4,5",
+		"schwierigkeiten": "einfach,mittel,schwer",
+		"aufstiege": "0,5",
+		"seeds_nachladen": "6,7,8,9,10"
+	}
+}
