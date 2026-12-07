@@ -74,6 +74,23 @@ var watchers: Dictionary = {}
 var net_sim: Dictionary = {}
 var _sim_queue: Array = []   ## [Ortszeit in µs, Callable]
 var _sim_rng := RandomNumberGenerator.new()
+
+# --- Netzanzeige (net_panel.gd): Ping je Mitspieler, Datenrate, verlorene Gegnermeldungen, Anzeigepuffer ---
+const PING_EVERY := 1.0
+const STATS_WINDOW := 2.0   ## Sekunden, über die Datenrate und Verlust gemittelt werden
+var _pings: Dictionary = {}   ## peer -> geglätteter Ping in ms
+var _ping_timer := 0.0
+var _stats_timer := 0.0
+var _bytes := [0, 0]          ## [empfangen, gesendet] im laufenden Fenster (Relay zählt selbst)
+var _relay_bytes := [0, 0]    ## Zählerstand des Relays beim Fensterbeginn
+var _seq: Dictionary = {}     ## Absender -> letzte Nummer einer Gegnermeldung
+var _got := 0                 ## Gegnermeldungen im Fenster
+var _missed := 0              ## dabei übersprungene Nummern
+## Ergebnis des letzten Fensters: kB/s rein und raus, Verlust in %, Anzeigepuffer in ms (NAN = keiner)
+var stats := {"in_kbs": 0.0, "out_kbs": 0.0, "loss": 0.0, "buffer_ms": NAN}
+var _clock: WeakRef           ## zuletzt benutzte Abspieluhr (net_clock.gd)
+var _buf_sum := 0.0           ## Anzeigepuffer, über das Fenster gemittelt
+var _buf_n := 0
 var status_text := ""
 
 
@@ -983,7 +1000,10 @@ func _field(data: Dictionary) -> void:
 
 @rpc("any_peer", "unreliable_ordered")
 func _enemies(data: Dictionary) -> void:
-	_deliver(enemies_received.emit.bind(multiplayer.get_remote_sender_id(), data))
+	var id := multiplayer.get_remote_sender_id()
+	_deliver(func():
+		_count_enemy_packet(id, data)
+		enemies_received.emit(id, data))
 
 
 ## Host → Mitspieler: Spiel starten, mit gespeichertem Stand oder neu auf der Map.
@@ -1051,7 +1071,10 @@ func _coop_state(data: Dictionary) -> void:
 @rpc("any_peer", "unreliable_ordered")
 func _coop_enemies(data: Dictionary) -> void:
 	if _from_group_host():
-		_deliver(coop_enemies.emit.bind(data))
+		var id := multiplayer.get_remote_sender_id()
+		_deliver(func():
+			_count_enemy_packet(id, data)
+			coop_enemies.emit(data))
 
 
 ## Host → Mitspieler: aktuellen Stand fürs Speichern schicken. Koop-Mitspieler haben kein eigenes Feld,
@@ -1096,7 +1119,20 @@ func _session_info(info: Dictionary) -> void:
 # --- Verbindung ----------------------------------------------------------------
 
 func _on_peer_connected(id: int) -> void:
+	_tune_peer(id)
 	_hello.rpc_id(id, my_name, my_status, uid)
+
+
+## ENet verwirft „unreliable“ Pakete (Gegnermeldungen, Ping), sobald die Laufzeit schwankt (Paketdrossel,
+## ENetPacketPeer.throttle_configure). Schon ein paar lange Bilder lösen das aus; gemessen fehlten so über die
+## Hälfte der Gegnermeldungen. Unsere Datenrate ist klein, deshalb Drossel aus (nie verlangsamen).
+func _tune_peer(id: int) -> void:
+	var mp := multiplayer.multiplayer_peer
+	# Mitspieler sind nur mit dem Host direkt verbunden (Server-Relay von ENet)
+	if mp is ENetMultiplayerPeer and (multiplayer.is_server() or id == 1):
+		var pp: ENetPacketPeer = (mp as ENetMultiplayerPeer).get_peer(id)
+		if pp != null:
+			pp.throttle_configure(5000, ENetPacketPeer.PACKET_THROTTLE_SCALE, 0)
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -1141,7 +1177,97 @@ func _deliver(c: Callable) -> void:
 	_sim_queue.append([Time.get_ticks_usec() + int(wait * 1000000.0), c])
 
 
-func _process(_delta: float) -> void:
+## Gegnermeldung für die Verlust-Anzeige zählen ("n" = fortlaufende Nummer des Absenders).
+func _count_enemy_packet(sender: int, data: Dictionary) -> void:
+	if not data.has("n"):
+		return
+	var n := int(data.n)
+	var last := int(_seq.get(sender, -1))
+	if n <= last:
+		return   # verspätet: zählte schon als verloren
+	if last >= 0 and n - last <= 1000:
+		_missed += n - last - 1
+	_got += 1
+	_seq[sender] = n
+
+
+## Abspieluhr melden, deren Puffer die Netzanzeige zeigt (remote_field.gd, coop_sync.gd, maul_sync.gd).
+func use_clock(c: NetClock) -> void:
+	_clock = weakref(c)
+
+
+## Geglätteter Ping zu einem Mitspieler in ms (-1 = noch keiner gemessen).
+func ping_ms(peer: int) -> float:
+	return float(_pings.get(peer, -1.0))
+
+
+## Ping zum Rechner, der für mich rechnet (Host bzw. Gruppenhost); als Host der höchste zu den Mitspielern.
+func main_ping_ms() -> float:
+	var h := group_host() if group_host() > 0 else 1
+	if not is_host() and h != my_id():
+		return ping_ms(h)
+	var worst := -1.0
+	for p in _pings:
+		worst = maxf(worst, float(_pings[p]))
+	return worst
+
+
+@rpc("any_peer", "unreliable")
+func _ping(sent_usec: int) -> void:
+	_pong.rpc_id(multiplayer.get_remote_sender_id(), sent_usec)
+
+
+@rpc("any_peer", "unreliable")
+func _pong(sent_usec: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	var ms := float(Time.get_ticks_usec() - sent_usec) / 1000.0
+	_pings[id] = ms if not _pings.has(id) else lerpf(float(_pings[id]), ms, 0.3)
+
+
+func _stats_tick(real_dt: float) -> void:
+	if not is_active():
+		_pings.clear()
+		_seq.clear()
+		return
+	_ping_timer -= real_dt
+	if _ping_timer <= 0.0:
+		_ping_timer = PING_EVERY
+		for p in players:
+			_ping.rpc_id(p, Time.get_ticks_usec())
+		for p in _pings.keys():
+			if not players.has(p):
+				_pings.erase(p)
+	var mp := multiplayer.multiplayer_peer
+	if mp is ENetMultiplayerPeer and (mp as ENetMultiplayerPeer).host != null:
+		var h: ENetConnection = (mp as ENetMultiplayerPeer).host
+		_bytes[0] += int(h.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA))
+		_bytes[1] += int(h.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA))
+	var c: NetClock = _clock.get_ref() if _clock != null else null
+	if c != null and c.fresh() and c.time() >= 0.0:
+		_buf_sum += c.buffer_ms()
+		_buf_n += 1
+	_stats_timer -= real_dt
+	if _stats_timer > 0.0:
+		return
+	var span := STATS_WINDOW - _stats_timer
+	_stats_timer = STATS_WINDOW
+	if mp is RelayPeer:
+		var r := mp as RelayPeer
+		_bytes = [r.bytes_in - _relay_bytes[0], r.bytes_out - _relay_bytes[1]]
+		_relay_bytes = [r.bytes_in, r.bytes_out]
+	stats.in_kbs = float(_bytes[0]) / 1024.0 / span
+	stats.out_kbs = float(_bytes[1]) / 1024.0 / span
+	stats.loss = 100.0 * float(_missed) / float(_got + _missed) if _got + _missed > 0 else 0.0
+	_bytes = [0, 0]
+	_got = 0
+	_missed = 0
+	stats.buffer_ms = _buf_sum / _buf_n if _buf_n > 0 else NAN
+	_buf_sum = 0.0
+	_buf_n = 0
+
+
+func _process(delta: float) -> void:
+	_stats_tick(delta / maxf(Engine.time_scale, 0.01))
 	if _sim_queue.is_empty():
 		return
 	var now := Time.get_ticks_usec()

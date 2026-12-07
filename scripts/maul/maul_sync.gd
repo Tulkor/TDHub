@@ -35,6 +35,7 @@ var _enemy_timer := 0.0
 var _sent_enemies := true
 var _got_state := false
 var _note_seen := 0
+var _seq := 0   ## fortlaufende Nummer der Gegnermeldungen (Verlust-Anzeige, net.gd)
 var _gt := 0.0   ## Host: eigene Spielzeit, Zeitstempel der Gegnermeldungen
 ## Mitspieler: Abspieluhr für Gegner und Einheiten
 var clock := NetClock.new()
@@ -79,6 +80,7 @@ func _process(delta: float) -> void:
 		var p := enemy_packet()
 		if not p.e.is_empty() or not p.u.is_empty() or not p.b.is_empty() or _sent_enemies:
 			Net.send_coop_enemies(p)
+			_seq += 1
 		_sent_enemies = not p.e.is_empty() or not p.u.is_empty()
 
 
@@ -164,7 +166,7 @@ func enemy_packet() -> Dictionary:
 	var units := []
 	for u in game.units:
 		units.append(u.net_state())
-	var p := {"e": list, "u": units, "b": _beams, "q": _queue_left(), "gt": _gt, "ts": Engine.time_scale}
+	var p := {"e": list, "u": units, "b": _beams, "q": _queue_left(), "gt": _gt, "ts": Engine.time_scale, "n": _seq}
 	_beams = []
 	return p
 

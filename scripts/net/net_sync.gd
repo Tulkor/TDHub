@@ -23,6 +23,7 @@ var _enemy_timer := 0.0
 var _sent_enemies := true   ## beim Start einmal leer schicken (Neustart mitten in einer Welle)
 var _beams: Array = []
 var _last_phase := -1
+var _seq := 0   ## fortlaufende Nummer der Gegnermeldungen (Verlust-Anzeige, net.gd)
 var _gt := 0.0   ## eigene Spielzeit, Zeitstempel der Gegnermeldungen (remote_field.gd → playback_time)
 
 
@@ -93,9 +94,10 @@ func _process(delta: float) -> void:
 				list.append(e.net_state())
 		# nach dem letzten Gegner einmal leer schicken, damit der Zuschauer aufräumt
 		if not list.is_empty() or not _beams.is_empty() or _sent_enemies:
-			var packet := {"ts": Engine.time_scale, "gt": _gt, "e": list, "b": _beams}
+			var packet := {"ts": Engine.time_scale, "gt": _gt, "n": _seq, "e": list, "b": _beams}
 			for p in Net.watchers:
 				Net.send_enemies(p, packet)
+			_seq += 1
 			_beams = []
 		_sent_enemies = not list.is_empty()
 

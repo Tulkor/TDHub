@@ -1,6 +1,7 @@
 class_name NetPanel
 extends CanvasLayer
-## Mehrspieler im Spiel: Liste der Mitspieler (rechts unten) mit „Zuschauen“, und die
+## Mehrspieler im Spiel: Liste der Mitspieler (rechts unten) mit Ping und „Zuschauen“, darunter die
+## Netzanzeige (Datenrate, verlorene Gegnermeldungen, Anzeigepuffer, Werte aus Net.stats), und die
 ## Zuschau-Leiste oben. Beim Zuschauen wird das eigene Feld samt HUD ausgeblendet und
 ## remote_field.gd zeigt das Feld des Mitspielers; das eigene Spiel läuft weiter.
 
@@ -19,6 +20,8 @@ var _bar_title: Label
 var _bar_info: Label
 var _own_info: Label
 var _refresh_timer := 0.0
+var _pings: Dictionary = {}   ## peer -> Label mit dem Ping in der Liste
+var _net_info: Label          ## Netzanzeige unter der Liste
 var _reframed := false
 
 
@@ -59,6 +62,10 @@ func _ready() -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 8)
 	v.add_child(_list)
+	_net_info = UiUtil.label("", v, 12)
+	_net_info.add_theme_color_override("font_color", UiTheme.MUTED)
+	_net_info.tooltip_text = tr("Netz: empfangen/gesendet, verlorene Gegnermeldungen, wie weit die Anzeige hinter der neuesten Meldung liegt")
+	_net_info.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	_bar = PanelContainer.new()
 	_bar.add_theme_stylebox_override("panel", UiTheme.box(Color(UiTheme.BAR, 0.94), UiTheme.GOLD, 20, 1, 16))
@@ -130,6 +137,7 @@ func _process(delta: float) -> void:
 	if _refresh_timer <= 0.0:
 		_refresh_timer = 0.5
 		_update_bar()
+		_update_net()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -220,6 +228,7 @@ func _rebuild_list() -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
+	_pings.clear()
 	if watching != 0 and not Net.player_status(watching).get("in_game", false):
 		stop.call_deferred()
 	var ids := Net.players.keys()
@@ -235,7 +244,11 @@ func _rebuild_list() -> void:
 		texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		texts.add_theme_constant_override("separation", 0)
 		row.add_child(texts)
-		UiUtil.label(Net.player_name(id), texts, 14)
+		var name_row := HBoxContainer.new()
+		name_row.add_theme_constant_override("separation", 8)
+		texts.add_child(name_row)
+		UiUtil.label(Net.player_name(id), name_row, 14).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_pings[id] = UiUtil.label("", name_row, 12)
 		var info := UiUtil.label(status_text(s), texts, 12)
 		info.add_theme_color_override("font_color", UiTheme.MUTED)
 		var peer: int = id
@@ -263,3 +276,36 @@ func _update_bar() -> void:
 		_bar_info.text = " · ".join(parts)
 	_own_info.text = tr("Dein Spiel: %s") % status_text({"in_game": true, "phase": game.phase,
 		"wave": mini(game.current_wave(), game.waves.size()), "waves": game.waves.size(), "lives": game.lives})
+
+
+## Ping je Mitspieler und die Netzanzeige auffrischen (zweimal pro Sekunde).
+func _update_net() -> void:
+	for id in _pings:
+		var l: Label = _pings[id]
+		if not is_instance_valid(l):
+			continue
+		var ms := Net.ping_ms(id)
+		l.text = tr("%d ms") % roundi(ms) if ms >= 0.0 else "– ms"
+		l.add_theme_color_override("font_color", ping_color(ms))
+	if _net_info == null:
+		return
+	_net_info.text = net_text(Net.stats)
+
+
+## Farbe für einen Ping: grün bis 80 ms, gold bis 150 ms, darüber rot (unbekannt: gedämpft).
+static func ping_color(ms: float) -> Color:
+	if ms < 0.0:
+		return UiTheme.MUTED
+	if ms <= 80.0:
+		return UiTheme.HAVE
+	return UiTheme.GOLD if ms <= 150.0 else UiTheme.MISSING
+
+
+## Eine Zeile Netzanzeige aus Net.stats.
+func net_text(st: Dictionary) -> String:
+	var parts := [tr("↓ %.1f kB/s") % float(st.get("in_kbs", 0.0)), tr("↑ %.1f kB/s") % float(st.get("out_kbs", 0.0)),
+		tr("Verlust %d %%") % roundi(float(st.get("loss", 0.0)))]
+	var buf := float(st.get("buffer_ms", NAN))
+	if not is_nan(buf):
+		parts.append(tr("Puffer %d ms") % roundi(buf))
+	return "  ".join(parts)

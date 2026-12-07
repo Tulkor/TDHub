@@ -36,6 +36,7 @@ var _check_timer := 0.0
 var _enemy_timer := 0.0
 var _sent_enemies := true
 var _seen: Dictionary = {}   ## Host: Spielernummern, die schon im Spiel waren
+var _seq := 0   ## fortlaufende Nummer der Gegnermeldungen (Verlust-Anzeige, net.gd)
 var _gt := 0.0   ## Host: eigene Spielzeit, Zeitstempel der Gegnermeldungen
 
 
@@ -77,6 +78,7 @@ func _process(delta: float) -> void:
 		var p := enemy_packet()
 		if not p.e.is_empty() or not p.b.is_empty() or _sent_enemies:
 			Net.send_coop_enemies(p)
+			_seq += 1
 		_sent_enemies = not p.e.is_empty()
 
 
@@ -176,7 +178,7 @@ func enemy_packet() -> Dictionary:
 	for e in game.enemies:
 		if not e.dead:
 			list.append(e.net_state())
-	var p := {"e": list, "b": _beams, "q": game.spawn_queue.size(), "wl": game.wave_live, "gt": _gt}
+	var p := {"e": list, "b": _beams, "q": game.spawn_queue.size(), "wl": game.wave_live, "gt": _gt, "n": _seq}
 	if game.has_method("coop_fast"):
 		p.m = game.coop_fast()
 	_beams = []

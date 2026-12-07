@@ -117,10 +117,15 @@ func _client() -> void:
 	check(r.moved > 1.0, "Gegner laufen beim Zuschauer")
 	check(r.jump < 0.3, "keine Korrektursprünge (größter %.3f Towerbreiten)" % r.jump)
 	check(r.snaps == 0, "Abspieluhr läuft durch (%d Mal gesetzt)" % r.snaps)
+	# Netzanzeige: Ping zum Host und Werte des letzten Fensters (net.gd → stats, net_panel.gd)
+	check(Net.ping_ms(1) >= 0.0 and Net.ping_ms(1) < 1000.0, "Ping zum Host gemessen (%.1f ms)" % Net.ping_ms(1))
+	check(Net.stats.in_kbs > 0.0 and not is_nan(float(Net.stats.buffer_ms)), "Netzanzeige: %s" % panel.net_text(Net.stats))
+	await _shot("netzanzeige")
 	Net.net_sim = {"delay": 0.05, "jitter": 0.08, "loss": 0.2}
 	await get_tree().create_timer(0.5).timeout
 	r = await _measure(panel, 3.0)
 	Net.net_sim = {}
+	check(float(Net.stats.loss) > 5.0, "Netzanzeige zeigt den simulierten Verlust (%d %%)" % roundi(Net.stats.loss))
 	print("  Netz schlecht (50–130 ms, 20 %% Verlust): Bilder %d, größter Korrektursprung %.3f, Uhr gesetzt %d, gelaufen %.1f" % [r.frames, r.jump, r.snaps, r.moved])
 	check(r.moved > 1.0, "Gegner laufen auch bei schlechtem Netz")
 	check(r.jump < 0.5, "bei schlechtem Netz kaum Korrekturen (größter %.3f Towerbreiten)" % r.jump)
