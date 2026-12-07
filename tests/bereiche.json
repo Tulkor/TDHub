@@ -24,6 +24,7 @@
     ["tools/testlauf/b3*", ["b3protocol"]],
     ["tests/test_balance_b3.py", ["b3protocol"]],
     ["docs/balance/b3-szenarien.json", ["b3protocol"]],
+    ["docs/balance/b3-maze.json", ["b3protocol"]],
     ["tools/testlauf/protokoll.py", ["balanceprotocol"]],
     ["tools/testlauf/vergleich.py", ["balanceprotocol"]],
     ["tools/testlauf/*", ["schwierigkeit"]],

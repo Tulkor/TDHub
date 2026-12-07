@@ -28,9 +28,23 @@ S06 erhält pro Lauf eine getrennte 30-Sekunden-Ratenprobe an einem unbewegliche
 
 `b3_catalog` ist der SHA-256-Fingerabdruck der JSON-Spezifikation; `b3_runner` erfasst Starter, GDScript-Fixture, Szene, Bericht und Protokoll. Zeilenenden werden normalisiert, `b3_catalog_version` mitgespeichert. `vergleich.py --streng` lehnt unterschiedliche oder unvollständige Katalogstände ab, sobald B3-Fingerabdrücke vorliegen; `--wiederholbar` verlangt außerdem identische Runner. Alte Pilotdateien ohne diese Felder bleiben untereinander lesbar.
 
+## Ausführbare Stufe 3: Spiral-Maze und Slow mit AoE
+
+`--stufe3` führt S01, S01b und S03 aus. Hauptaufbau ist `docs/balance/b3-maze.json`: 35 × 34 Rasterfelder, 200 vorgegebene 2×2-Steine und vier mittige Plätze D0–D3. Der tatsächlich berechnete Weg muss allen 344 Feldern aus `weg` in derselben Reihenfolge entsprechen. Python prüft die Geometrie vorab, Godot prüft den Produktionspfad nach `_update_paths`.
+
+S01/S01b behalten zwei Tower je Vergleich. Freie mittige Plätze bleiben feste Steine. Bei S03/S04 werden die beiden anderen mittigen Plätze als I0/I1 benutzt; I2 ersetzt den vorhandenen Innenwandstein bei `[17,20]`. Die komplette belegte 2×2-Fläche bleibt zwischen Zutaten- und Rezeptvariante gleich. S04 ist per expliziter Szenarienauswahl strukturell unterstützt, gehört nicht zur Standardmatrix der Stufe 3.
+
+Zuerst messen: `python3 tools/b3_szenarien.py --stufe3 --layouts=maze --jobs=4 --aus=balance/b3-stufe3-maze.jsonl --md=balance/b3-stufe3-maze.md`. Dies sind 336 Läufe. Danach liefern `--layouts=straight,corner` weitere 672 Vergleichsläufe. Beide Teile verwenden acht Seeds, beide Profile und für S01/S01b beide Platzierungen; die Rezeptfrage S03 behält dieselben gemeinsamen Empfänger. Pilot und Stufe 2 behalten ihre bisherigen Matrizen.
+
+S01b untersucht Rubin 2 mit Saphir 2 gegen zwei Rubine 2 und gegen denselben Unterstützungs-Build ohne Slow; Fall 1 verwendet entsprechend Topas 2. Neu beobachtet werden Schusszyklen, primäre `_attack`-Aufrufe und unterschiedliche Gegner mit positivem HP-Verlust über `_hit` pro Zyklus. Ein Topas-Zyklus kann mehrere Einzelschüsse enthalten; Splash zählt zusätzliche tatsächlich beschädigte Gegner, nicht nur nominelle Zielzahlen. Nicht abgedeckte Schadenspfade sind gekennzeichnet; S01b verlangt vollständig unterstützte unmittelbare Treffer.
+
+Eintritte werden vor allen Towerangriffen eines Takts erfasst. Ersteintritte und Wiedereintritte haben getrennte Kennzeichnung und stabile Spawnnummern. Pro Eintritt werden der nächste lebende zielbare Gegner nach Luftlinie und die kleinste Lücke entlang des Laufwegs gemessen, jeweils in Welt-Einheiten. Ein isolierter Gegner erhält keinen künstlichen Abstand null. Über benachbarte Maze-Gänge können kleine Luftlinienabstände bei großen Pfadlücken entstehen. Gepaarte Abstandskontraste verwenden dieselben beobachteten Gegner beider Varianten; durch Kills fehlende Eintritte werden nicht erfunden.
+
+Ab Katalogversion 3 umfasst `b3_catalog` sowohl den JSON-Katalog als auch die maßgebliche Maze-Datei. Der Runner-Fingerabdruck erfasst zusätzlich Layoutprüfung und Tower-Beobachter. Die Diagrammdatei `balance/b3-stufe3-maze-plan.png` zeigt die vorgegebene Geometrie und reservierte Plätze, keine zusätzliche Tower-Belegung.
+
 ## Drei verschiedene Vergleichsfragen
 
-Die folgenden Vergleichsfragen gelten für beide ausführbaren Stufen. Ohne `--stufe2` bleibt die erste Pilotmatrix bestehen.
+Die folgenden Vergleichsfragen gelten für alle ausführbaren Stufen. Ohne Stufenflag bleibt die erste Pilotmatrix bestehen.
 
 | Vergleich | Fragestellung | Zulässige Aussage |
 |---|---|---|
@@ -86,6 +100,10 @@ Der Katalog bezeichnet entfernte Fähigkeitstypen, keine bereits existierende Ru
 Gerade und Ecke; lockere und dichte Bodenwelle. Die Plätze von Schadentower und Unterstützer einmal tauschen. Zusätzlich derselbe Saphir-Build ohne `slow`, während sein eigener Angriff erhalten bleibt.
 
 Messen: Durchbrüche, HP beim tatsächlichen Austritt, Schaden des Aquamarins, Zahl seiner Angriffe und Zeit lebender Gegner in seiner Reichweite. Hypothese: Slow kann zusätzliche Angriffsgelegenheiten schaffen. Er muss den zweiten Aquamarin nicht in jedem Fall schlagen.
+
+### S01b Slow mit Splash oder Multishot
+
+Die ergänzende Frage S01b steht im Katalog vor S02: Slow mit Rubin-Splash beziehungsweise Topas-Multishot, jeweils mit eigenem Schadentower als gleicher zweiter Wahl und einer isolierten Slow-Kontrolle. Die Stufe-3-Messung trennt dabei tatsächliche Mehrfachtreffer, Zielzeit und Abstände; mehr nominelle Gegnerzeit allein ist kein Nutzennachweis.
 
 ### S02 Tempoaura und Zahl der Empfänger
 
@@ -228,7 +246,7 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 
 ## Übergabe an Claude
 
-**Was:** Zwölf konkretisierte B3-Szenarien und ein strukturierter Katalog mit echten Tower-IDs, Gegnerprofilen und Aufstellungen.
+**Was:** Zwölf ursprüngliche B3-Szenarien, zusätzlich S01b für Slow mit Splash/Multishot und ein strukturierter Katalog mit echten Tower-IDs, Gegnerprofilen und Aufstellungen.
 
 **Warum:** Unterstützer nach ihrem Beitrag im vollständigen Build bewerten und faire Auswahlvergleiche von künstlichen Kontrollmessungen unterscheiden.
 
@@ -237,3 +255,5 @@ Mechanische Regeln sind harte Prüfungen. Die Frage, ob ein Unterstützer eine z
 **Stufe 2:** S01/S08 mit Platztausch/Ecke sowie S03/S04/S06 gemessen: 552 fehlerfreie Läufe und 69/69 identische Wiederholungen. Befunde, Herkunft, Grenzen und weitere Aufgaben: [Übergabe Stufe 2](b3-stufe2-uebergabe.md).
 
 **Offen:** Kalibrierung der Profile, weitere Empfängerzahlen und räumliche Kontrollen, S07/S09/S12 und der geprüfte eeve-Ausgangsstand für S10/S11. Kein Eingriff in PR 148 und keine automatische Änderung von Balancewerten.
+
+**Stufe 3:** S01/S01b/S03 mit Spiral-Maze, Gerade und Ecke. Messgrößen, Matrix, Befunde und Prüfungen: [Übergabe Stufe 3](b3-stufe3-uebergabe.md).

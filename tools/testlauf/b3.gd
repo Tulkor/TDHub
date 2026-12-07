@@ -1,12 +1,7 @@
 extends Node
 ## B3-Fixtures: echte Kampfmethoden, feste Wege und manuelle 60-Hz-Schritte.
 
-class MeasuredTower:
-	extends Tower
-	var attacks := 0
-	func _attack(e) -> void:
-		attacks += 1
-		super(e)
+const MeasuredTower := preload("res://tools/testlauf/b3_tower.gd")
 
 
 class MeasuredGame:
@@ -29,6 +24,7 @@ class MeasuredGame:
 		for e in enemies.slice(before):
 			spawned_count += 1
 			spawned_hp += e.max_hp
+			e.set_meta("b3_spawn", spawned_count)
 			if stationary:
 				e.pos = Board3D.cell_center(Vector2i(28, 20))
 	func on_enemy_leaked(e: Enemy) -> void:
@@ -89,6 +85,10 @@ func _run(spec: Dictionary) -> Dictionary:
 	add_child(g)
 	g.rng.seed = int(spec.seed)
 	var towers := {}
+	for xy in layout.get("rocks", []):
+		var anchor := Vector2i(int(xy[0]), int(xy[1]))
+		g.rocks[anchor] = true
+		g._occupy(anchor, true, true)
 	for slot in layout.slots:
 		var xy: Array = layout.slots[slot]
 		var anchor := Vector2i(int(xy[0]), int(xy[1]))
@@ -113,10 +113,20 @@ func _run(spec: Dictionary) -> Dictionary:
 	g._update_auras()
 	var errors: Array = []
 	var expected_cells := 1
-	for i in range(1, points.size()):
-		expected_cells += int(absf(float(points[i][0]) - float(points[i - 1][0])) + absf(float(points[i][1]) - float(points[i - 1][1])))
+	var expected_way: Array = layout.get("weg", [])
+	if not expected_way.is_empty():
+		expected_cells = expected_way.size()
+	else:
+		for i in range(1, points.size()):
+			expected_cells += int(absf(float(points[i][0]) - float(points[i - 1][0])) + absf(float(points[i][1]) - float(points[i - 1][1])))
 	if g.ground_path.size() != expected_cells:
 		errors.append("Weg weicht vom festgelegten Rasterpfad ab")
+	elif not expected_way.is_empty():
+		for i in expected_way.size():
+			var xy: Array = expected_way[i]
+			if g.ground_path[i] != Board3D.cell_center(Vector2i(int(xy[0]), int(xy[1]))):
+				errors.append("Maze-Weg weicht an Feld %d von der vollständigen Vorlage ab" % i)
+				break
 	for xy in points:
 		if not g.ground_path.has(Board3D.cell_center(Vector2i(int(xy[0]), int(xy[1])))):
 			errors.append("Wegpunkt fehlt im tatsächlichen Pfad")
@@ -149,6 +159,9 @@ func _run(spec: Dictionary) -> Dictionary:
 	while elapsed < duration and (not g.spawn_queue.is_empty() or not g.enemies.is_empty()):
 		g.spawn_timer = g.systems.waves.drain(g.spawn_queue, g.spawn_timer, DT, g._spawn_new,
 			func(v): return float(v.get("interval", 1.0)))
+		# Alle Eintritte vor dem ersten Towerangriff dieses Takts beobachten.
+		for slot in towers:
+			towers[slot].sample_entries(g.enemies, elapsed)
 		for slot in towers:
 			var t: Tower = towers[slot]
 			var covered := false
@@ -180,11 +193,31 @@ func _run(spec: Dictionary) -> Dictionary:
 	for slot in towers:
 		var t = towers[slot]
 		damage += t.total_damage
+		var path_in_range := 0
+		for p in g.ground_path:
+			if p.distance_to(t.pos) <= t.range_cells():
+				path_in_range += 1
 		measured[slot] = {"tower": str(spec.build[slot]), "damage": t.total_damage, "attacks": t.attacks,
 			"target_seconds": float(live_in_range.get(slot, 0.0)), "has_target_seconds": float(has_target.get(slot, 0.0)),
 			"speed_bonus": t.speed_bonus, "damage_bonus": t.damage_bonus, "cooldown": t.cooldown(),
 			"nominal_rate_ratio": (1.0 + t.damage_bonus) * float(t.stats.get("cooldown", 1.0)) / t.cooldown(),
-			"position_world": [t.pos.x, t.pos.y], "level": t.lvl}
+			"position_world": [t.pos.x, t.pos.y], "level": t.lvl,
+			"range_world": t.range_cells(), "ground_path_cells_in_range": path_in_range}
+		measured[slot].merge(t.measurement())
+		if t.total_damage > 0.0 and t.hit_metric_supported() and t.positive_hit_contacts == 0:
+			errors.append("Schaden ohne beobachteten positiven Treffer: " + slot)
+		if str(spec.scenario) == "S01b" and not t.hit_metric_supported():
+			errors.append("Nicht unterstützter Schadenspfad für AoE-Zählung: " + slot)
+		if str(spec.scenario) == "S01b":
+			if t.off_cycle_hit_contacts != 0:
+				errors.append("Treffer außerhalb eines unmittelbaren Schusszyklus: " + slot)
+			var limit := int(group.count)
+			if t.tower_id == "topaz":
+				limit = mini(limit, int(t.ability("multishot").targets))
+			for count in t.damaged_targets_per_cycle:
+				if int(count) > limit:
+					errors.append("Mehr getroffene Ziele als mechanisch möglich: " + slot)
+					break
 		if t.lvl != 0:
 			errors.append("Kampfprogression war nicht eingefroren")
 	var remaining_hp := 0.0
@@ -207,9 +240,11 @@ func _run(spec: Dictionary) -> Dictionary:
 		"leben": 1000000 - g.escaped_count, "leben_start": 1000000, "verluste": [g.escaped_count],
 		"b3": true, "scenario": spec.scenario, "case": spec.case, "profile": spec.profile_name, "enemy_profile": group,
 		"variant": spec.variant, "layout_name": spec.layout_name, "permutation": spec.permutation,
+		"fixture_stage": int(spec.get("stage", 1)), "case_label": spec.get("case_label", ""),
 		"comparison": spec.comparison, "recipe": spec.recipe, "ingredients": spec.ingredients,
 		"build": spec.build, "remove": spec.remove, "layout": layout, "hp_total": hp_expected,
 		"path_world": Array(g.ground_path).map(func(p): return [p.x, p.y]),
+		"path_cells": g.ground_path.size(), "path_matches_expected": errors.filter(func(e): return "Weg" in str(e)).is_empty(),
 		"leaks": g.escaped_count, "leak_hp": g.escaped_hp, "remaining_hp": remaining_hp, "damage": damage, "towers": measured,
 		"hp_spawned": g.spawned_hp, "spawned": g.spawned_count, "idle_speed_factor": g.idle_speed_factor(),
 		"slow_target_seconds": slow_seconds, "armor_reduction_target_seconds": armor_seconds,
