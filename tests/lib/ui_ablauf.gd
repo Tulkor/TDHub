@@ -200,27 +200,15 @@ func speichern_und_weiterspielen(g: Node) -> Node:
 	check(await ui.warte_szene(Session.MAIN_MENU), "gespeichert, zurück im Hauptmenü")
 	var id := Session.save_id
 	check(id != "" and FileAccess.file_exists(SaveGame.path_for(id)), "Spielstand liegt vor (%s)" % id)
-	await ui.frames(3)
-	var m := ui.szene()
-	if str(m.continue_save().get("id", "")) == id:
-		await ui.klick_text("Weiterspielen")
-	else:
-		print("HINWEIS jüngerer Spielstand eines anderen Tests, lade über „Spiel laden“")
-		await ui.klick_text("Spiel laden")
-		# Liste und Reihenfolge im selben Bild lesen, sonst kann ein parallel gespeicherter Stand dazwischenrutschen
-		m.loader.refresh()
-		var ids: Array = SaveGame.list().map(func(e): return str(e.id))
-		var i := ids.find(id)
-		var cards: Array = m.loader._list.get_children()
-		check(i >= 0 and i < cards.size(), "eigener Spielstand in der Liste")
-		if i < 0 or i >= cards.size():
-			return null
-		var scroll := m.loader._list.get_parent() as ScrollContainer
-		if scroll != null:
-			scroll.ensure_control_visible(cards[i])
-			await ui.frames(2)
-		await ui.klick_text("Laden", cards[i])
-	if not await ui.warte_szene(szene_pfad, 60.0):
+	# Parallel laufende Tests speichern auch: lädt der Klick einen fremden Stand, zurück ins Menü und nochmal
+	for versuch in 3:
+		await ui.frames(3)
+		if await _lade_eigenen(ui.szene(), id) and Session.save_id == id:
+			break
+		print("HINWEIS fremder Spielstand geladen (%s statt %s), nochmal" % [Session.save_id, id])
+		Session.goto(Session.MAIN_MENU)
+		await ui.warte_szene(Session.MAIN_MENU)
+	if ui.szene() == null or ui.szene().scene_file_path != szene_pfad:
 		check(false, "Weiterspielen lädt den Modus (geladen: %s, Stand %s statt %s)" % [ui.szene().scene_file_path if ui.szene() else "nichts", Session.save_id, id])
 		return null
 	await ui.frames(5)
@@ -229,6 +217,26 @@ func speichern_und_weiterspielen(g: Node) -> Node:
 	check(stand(neu) == vorher, "Weiterspielen: gleicher Stand %s / vorher %s" % [stand(neu), vorher])
 	neu.add_to_group("ui_test_spiel")
 	return neu
+
+
+## Im Hauptmenü m den Spielstand id laden: „Weiterspielen“, wenn er der jüngste ist, sonst über „Spiel laden“.
+## Ergebnis: ob danach eine neue Szene läuft (welcher Stand, prüft der Aufrufer über Session.save_id).
+func _lade_eigenen(m: Node, id: String) -> bool:
+	var alt := m.get_instance_id()  # vor dem Klick merken, danach ist m freigegeben
+	if str(m.continue_save().get("id", "")) == id and ui.finde("Weiterspielen") != null:
+		await ui.klick_text("Weiterspielen")
+	else:
+		print("HINWEIS jüngerer Spielstand eines anderen Tests, lade über „Spiel laden“")
+		await ui.klick_text("Spiel laden")
+		m.loader.refresh()
+		var ids: Array = SaveGame.list().map(func(e): return str(e.id))
+		var i := ids.find(id)
+		var cards: Array = m.loader._list.get_children()
+		check(i >= 0 and i < cards.size(), "eigener Spielstand in der Liste")
+		if i < 0 or i >= cards.size():
+			return false
+		await ui.klick_text("Laden", cards[i])
+	return await ui.warte(func(): return ui.szene() != null and ui.szene().get_instance_id() != alt 			and ui.szene().is_node_ready(), 60.0)
 
 
 ## Mitten in der Welle ohne Speichern verlassen: zurück im Menü, Tempo und Pause zurückgesetzt.
