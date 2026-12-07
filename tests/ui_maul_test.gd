@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_ablauf.gd"
 ## Lauf: einzeln (Name uimaul)
 ## Modi: shoppingmaul
+## Profil: eigen
 ## UI-Testsuite Shopping Maul (Ablauf in tests/lib/ui_ablauf.gd): Filiale eröffnen, Tower im Shop wählen und
 ## per Klick ins eigene Gebiet setzen, Level über „Jetzt starten“ (Doppelklick = ein Level), Pause (Knopf, P),
 ## Menü, Speichern/Weiterspielen, Abbruch, Sieg/Niederlage. Ungültig: Klick außerhalb des Gebiets.

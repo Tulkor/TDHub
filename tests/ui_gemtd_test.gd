@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_ablauf.gd"
 ## Lauf: einzeln (Name uigemtd)
 ## Modi: gemtd
+## Profil: eigen
 ## UI-Testsuite GemTD (Ablauf in tests/lib/ui_ablauf.gd): Gems per Klick aufs Feld setzen, einen über den
 ## Aktionsknopf behalten (Doppelklick = eine Wahl), Pause, Spielmenü, Speichern/Weiterspielen, Abbruch in der
 ## Welle, Sieg/Niederlage. Ungültig: Klick neben die Karte, Klick auf einen Stein, zweiter Klick auf einen Gem.

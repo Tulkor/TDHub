@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_arena.gd"
 ## Lauf: einzeln (Name uiheroes)
 ## Modi: heroes
+## Profil: eigen
 ## UI-Testsuite Bollwerk (Ablauf in tests/lib/ui_arena.gd): Start, Fähigkeit per Taste, Shop über den Knopf
 ## öffnen und schließen, Welle früher rufen (Doppelklick = eine Welle), Pause, Menü, Abbruch, Sieg/Niederlage.
 

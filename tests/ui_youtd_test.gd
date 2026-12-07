@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_ablauf.gd"
 ## Lauf: einzeln (Name uiyoutd)
 ## Modi: youtd
+## Profil: eigen
 ## UI-Testsuite YouTD (Ablauf in tests/lib/ui_ablauf.gd): Element im Fenster „Elemente“ erforschen, würfeln,
 ## Tower aus dem Lager wählen und per Klick bauen, nächste Welle über den Knopf (Doppelklick = eine Welle, Lukas 2026-12-07).
 ## Ungültig: Würfeln ohne Element, Klick neben die Karte.

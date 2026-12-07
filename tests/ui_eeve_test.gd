@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_ablauf.gd"
 ## Lauf: einzeln (Name uieeve)
 ## Modi: eevetd
+## Profil: eigen
 ## UI-Testsuite eeveTD (Ablauf in tests/lib/ui_ablauf.gd): Barrikade per Klick bauen, Elementpunkt über „+“,
 ## Barrikade anklicken und über den Aktionsknopf zum Grundturm aufwerten, Level über den Knopf starten
 ## (Doppelklick = ein Level). Ungültig: Klick neben die Karte, zweiter Klick auf die Barrikade, „+“ ohne Punkte.

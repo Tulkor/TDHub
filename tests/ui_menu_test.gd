@@ -1,6 +1,7 @@
 extends Node
 ## Lauf: einzeln (Name uimenu)
 ## Modi: kern
+## Profil: eigen
 ## UI-Testsuite, Hauptmenü (Lukas 2026-12-07): bedient das Menü wie ein Spieler über echte Mausklicks
 ## (tests/lib/ui_treiber.gd). Standard: Hub, Einzelspieler, alle 7 Modi und Maps wählen, Zurück und Esc,
 ## Einstellungen, Profil, Run-History, Mitwirkende, Weiterspielen nur mit Spielstand, Spielen startet den Modus.

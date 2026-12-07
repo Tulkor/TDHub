@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_ablauf.gd"
 ## Lauf: einzeln (Name uirg)
 ## Modi: randgruppen
+## Profil: eigen
 ## UI-Testsuite Randgruppen TD (Ablauf in tests/lib/ui_ablauf.gd): Tower in der Seitenleiste wählen, per Klick
 ## in die eigene Zone setzen, anklicken, Level über den Knopf starten (Doppelklick = ein Level).
 ## Ungültig: Klick neben die Karte, Esc bricht das Setzen ab, ohne das Menü zu öffnen.

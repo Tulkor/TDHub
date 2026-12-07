@@ -1,6 +1,7 @@
 extends "res://tests/lib/ui_arena.gd"
 ## Lauf: einzeln (Name uisurvivors)
 ## Modi: survivors
+## Profil: eigen
 ## UI-Testsuite Tower Survivors (Ablauf in tests/lib/ui_arena.gd): Start, Waffe im Laden kaufen, Aufrüsten,
 ## Kaufen ohne Gold ändert nichts, Pause (Knopf, Leertaste), Menü, Abbruch, Sieg/Niederlage.
 
