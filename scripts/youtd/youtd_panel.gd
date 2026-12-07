@@ -38,7 +38,7 @@ func _ready() -> void:
 	_food.get_parent().get_parent().tooltip_text = tr("Jeder Tower braucht Food nach Seltenheit: gewöhnlich 2, ungewöhnlich 3, selten 4, einzigartig 6.")
 	_el_button = _bar_toggle("elements", "Elemente", tr("Elemente erforschen"))
 	_rec_button = _bar_toggle("recipes", "Rezepte", tr("Horadrischer Würfel: aus Items im Lager neue machen"))
-	_next = hud.add_bar_button("", func(): game.submit({"type": "next_wave"}), false)
+	_next = hud.add_bar_button("", func(): game.request_next_wave(), false)
 	UiTheme.accent_button(_next, UiTheme.GOLD, UiTheme.GOLD_DARK)
 	_build_elements()
 	_build_recipes()

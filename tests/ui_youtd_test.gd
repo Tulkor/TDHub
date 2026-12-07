@@ -2,7 +2,7 @@ extends "res://tests/lib/ui_ablauf.gd"
 ## Lauf: einzeln (Name uiyoutd)
 ## Modi: youtd
 ## UI-Testsuite YouTD (Ablauf in tests/lib/ui_ablauf.gd): Element im Fenster „Elemente“ erforschen, würfeln,
-## Tower aus dem Lager wählen und per Klick bauen, nächste Welle über den Knopf (Doppelklick = eine Welle).
+## Tower aus dem Lager wählen und per Klick bauen, nächste Welle über den Knopf (Doppelklick = eine Welle, Lukas 2026-12-07).
 ## Ungültig: Würfeln ohne Element, Klick neben die Karte.
 
 
@@ -56,6 +56,4 @@ func welle_starten(g: Node) -> void:
 	check(b.is_visible_in_tree() and not b.disabled, "„Nächste Welle“ bereit")
 	await ui.klick(b, true)
 	await ui.frames(3)
-	check(g.current_wave() >= 1, "Welle über den Knopf gestartet")
-	if g.current_wave() > 1:
-		hinweis("Doppelklick auf „Nächste Welle“ schickt %d Wellen los (gewollt wie in YouTD, oder Klickschutz?)" % g.current_wave())
+	check(g.current_wave() == 1, "Doppelklick auf „Nächste Welle“: genau eine Welle (ist %d)" % g.current_wave())

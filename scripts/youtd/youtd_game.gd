@@ -1304,6 +1304,20 @@ func _on_option_chosen(index: int) -> void:
 
 # --- Eingabe -----------------------------------------------------------------------
 
+## „Nächste Welle“ von Knopf oder Taste N: ein Doppelklick schickt nur eine Welle los (Lukas 2026-12-07);
+## absichtlich früher rufen geht weiter, nur nicht zweimal innerhalb von NEXT_WAVE_GUARD_MS.
+const NEXT_WAVE_GUARD_MS := 500
+var _next_wave_at := -NEXT_WAVE_GUARD_MS
+
+
+func request_next_wave() -> bool:
+	var now := Time.get_ticks_msec()
+	if now - _next_wave_at < NEXT_WAVE_GUARD_MS:
+		return false
+	_next_wave_at = now
+	return submit({"type": "next_wave"})
+
+
 ## Tower zum Setzen wählen (Lager oder Baumenü), nochmal = abbrechen.
 func choose_build(id: String) -> void:
 	build_id = "" if build_id == id else id
@@ -1371,7 +1385,7 @@ func _on_click(c: Vector2i, anchor: Vector2i, _add := false) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and setup_done:
 		if event.keycode == KEY_N:
-			submit({"type": "next_wave"})
+			request_next_wave()
 			return
 		if event.keycode == KEY_ESCAPE and (build_id != "" or picked_item >= 0):
 			build_id = ""
