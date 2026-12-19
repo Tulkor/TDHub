@@ -51,6 +51,7 @@ static var _slab_cache := {}
 ## eeveTD: wie die Tower nachts hervorgehoben werden (Lukas, 2026-10-29, zur Wahl):
 ## "sockel" = vier Lampen in den Sockelecken leuchten den Tower an, "kontur" = weiße Kontur, "" = nichts.
 static var eeve_accent := "sockel"
+var _corner_spots: Array[SpotLight3D] = []
 const SOCKEL_LIGHT := Color(1.0, 0.8, 0.55)
 
 var game  # game.gd
@@ -97,6 +98,8 @@ var level_abilities: Array = []  ## mit dem Level freigeschaltete Fähigkeiten (
 var _lv: Dictionary = {}         ## Level-Profil dieses Towers in diesem Modus ({} = keine Level)
 var moves_left := 0  ## wie oft eine Falle noch verschoben werden darf
 var total_damage := 0.0
+var _script_native_text := ""
+var _script_native: Array = []
 
 var _visual: Node3D
 var _gem: Node3D
@@ -116,6 +119,8 @@ func setup(g, c: Vector2i, id: String, t: int) -> void:
 	game = g
 	cell = c
 	set_tower(id, t)
+	if game != null and not game.mirror:
+		_script_event("spawn")
 
 
 func set_tower(id: String, t: int) -> void:
@@ -162,9 +167,42 @@ func range_mult() -> float:
 
 
 func abilities() -> Array:
+	var native := _effect_passives()
 	if rogue_abilities.is_empty() and level_abilities.is_empty():
-		return stats.get("abilities", [])
-	return _all_abilities
+		return stats.get("abilities", []) + native
+	return _all_abilities + native
+
+
+## Items/modi may override this getter to add further expression scripts.
+func effect_scripts() -> Array:
+	var scripts: Array = []
+	for data in [def, stats]:
+		var text := str(data.get("effect_script", ""))
+		if not text.is_empty() and not scripts.has(text):
+			scripts.append(text)
+	return scripts
+
+
+func _effect_passives() -> Array:
+	var texts := effect_scripts()
+	var signature := JSON.stringify(texts)
+	if signature != _script_native_text:
+		_script_native_text = signature
+		_script_native = []
+		for text in texts:
+			_script_native.append_array(EffectScript.native_abilities(self, str(text)).abilities)
+	return _script_native
+
+
+## Subclasses may opt into an existing native runtime without changing the language.
+func effect_script_native_scopes() -> Array:
+	return ["tower"]
+
+
+func _script_event(event: String, target = null, dt := 0.0) -> void:
+	var errors := EffectScript.trigger(self, target, event, dt)
+	if not errors.is_empty():
+		EffectScript.report_errors(self, errors)
 
 
 func _refresh_abilities() -> void:
@@ -205,6 +243,16 @@ func range_for(e) -> float:
 
 
 ## Fallen mit kurzer Reichweite treffen alles auf ihrer 3×3-Fläche, alle anderen im Kreis.
+## Größte Entfernung, in der in_range überhaupt wahr sein kann (Vorfilter beim Zielsuchen).
+func max_reach() -> float:
+	var r := range_cells()
+	if stats.has("range_air"):
+		r = maxf(r, float(stats.range_air) * range_mult())
+	if is_trap():
+		r = maxf(r, Board3D.TRAP_CELLS * Board3D.CELL * 0.7072)
+	return r
+
+
 func in_range(e) -> bool:
 	var r := range_for(e)
 	if is_trap() and r <= Board3D.TRAP_CELLS * Board3D.CELL:
@@ -256,6 +304,7 @@ func set_ep(value: float) -> void:
 ## Ein Gegner zählt als Kill dieses Towers: Kill und EP.
 func credit_kill(e) -> void:
 	kills += 1
+	_script_event("kill", e)
 	if not _lv.is_empty():
 		gain_ep(Leveling.kill_ep(_lv, e))
 
@@ -322,6 +371,7 @@ func _process(delta: float) -> void:
 	# Koop-Mitspieler: geschossen wird nur beim Host
 	if game == null or game.mirror or not game.is_wave_running():
 		return
+	_script_event("tick", null, delta)
 	_apply_enemy_auras(delta)
 	if rooted_time > 0.0:
 		rooted_time -= delta
@@ -387,6 +437,9 @@ func _roll_damage() -> float:
 
 
 func _attack(e) -> void:
+	_script_event("attack", e)
+	if not is_instance_valid(e) or e.dead:
+		return
 	var dmg := _roll_damage()
 	var crit := ability("crit")
 	var crit_chance := float(crit.get("chance", 0.0)) + float(e.crit_mark)
@@ -465,6 +518,7 @@ func _hit(e, dmg: float) -> void:
 		_killed(e)
 	if not rogue_fx.is_empty() and game.rogue != null:
 		game.rogue.on_hit(self, e)
+	_script_event("hit", e)
 
 
 ## Ein Gegner ist durch diesen Tower gestorben (Modi hängen hier Kill-Effekte an).
@@ -758,6 +812,7 @@ func _build_visual() -> void:
 	if _visual:
 		_visual.queue_free()
 	_preview_ring = null
+	_corner_spots.clear()
 	_visual = Node3D.new()
 	add_child(_visual)
 	var mat := VisualFx.gem_material(game, tier >= 4 and str(def.get("category", "gem")) == "gem" and FieldStyle.is_neon())
@@ -779,6 +834,7 @@ func _build_visual() -> void:
 	var category := str(def.get("category", "gem"))
 	_gem = null
 	var model_path := str(stats.get("model", def.get("model", "")))
+	var element_effect := str(def.get("effect_tower", ""))
 	# Figuren und Gegenstände aus assets/models/towers/ stehen still (Gems und Steine drehen sich)
 	_spin = not model_path.contains("/models/towers/")
 	if is_trap():
@@ -794,7 +850,12 @@ func _build_visual() -> void:
 		plate.material_override = mat
 		plate.position.y = 0.04
 		_visual.add_child(plate)
-		if model_path != "":
+		if element_effect != "":
+			_gem = preload("res://scripts/game/tower_element_fx.gd").make(element_effect)
+			_gem.position.y = 0.08
+			_spin = false
+			_visual.add_child(_gem)
+		elif model_path != "":
 			_gem = ModelLoader.instantiate(model_path, float(stats.get("model_scale", def.get("model_scale", 0.35))), mat)
 			if _gem:
 				_gem.position.y = 0.08
@@ -831,7 +892,12 @@ func _build_visual() -> void:
 		mat.set_shader_parameter("base_top", base_h)
 	# Special füllt die Sockelfläche: Breite (nicht Höhe) wird angepasst, höhere Stufen etwas breiter
 	var width := minf(0.86 + 0.02 * tier, 0.92) * foot
-	if category == "gem" and model_path != "":
+	if element_effect != "":
+		_gem = preload("res://scripts/game/tower_element_fx.gd").make(element_effect)
+		_gem.position.y = base_h
+		_spin = false
+		_visual.add_child(_gem)
+	elif category == "gem" and model_path != "":
 		_gem = _gem_cluster(model_path, tint, foot, base_h)
 		width = float(GEM_CLUSTERS[clampi(tier, 0, GEM_CLUSTERS.size() - 1)][1]) * foot
 		if _gem:
@@ -865,8 +931,9 @@ func _build_visual() -> void:
 		_gem = Node3D.new()
 		_gem.add_child(oct)
 		_visual.add_child(_gem)
-	ModelLoader.add_outline(_gem)
-	if tower_id.begins_with("eeve_") and not is_trap():
+	if element_effect == "":
+		ModelLoader.add_outline(_gem)
+	if element_effect == "" and tower_id.begins_with("eeve_") and not is_trap():
 		if eeve_accent == "kontur":
 			ModelLoader.add_outline(_gem, "druid_white")
 		elif eeve_accent == "sockel":
@@ -920,7 +987,32 @@ func _add_corner_lights(foot: float, base_h: float) -> void:
 		spot.shadow_enabled = false
 		spot.position = p + Vector3(corner.x, 0, corner.y) * 0.03
 		spot.basis = Basis.looking_at(top - spot.position)
+		spot.set_meta("energy", spot.light_energy)
+		spot.set_meta("corner", _corner_spots.size())
 		_visual.add_child(spot)
+		_corner_spots.append(spot)
+	_apply_corner_quality()
+	if not Display.quality_changed.is_connected(_apply_corner_quality):
+		Display.quality_changed.connect(_apply_corner_quality)
+
+
+## Sockellichter je Grafikstufe (Leistung 2026-11-25: vier Spots je Tower waren in eeveTD über 100 Lichter
+## und kosteten auf einer RX 9070 XT rund 4 ms je Bild): Hoch alle vier, Mittel zwei gegenüberliegende
+## mit mehr Kraft, Niedrig keine (die Lämpchen leuchten weiter).
+func _apply_corner_quality() -> void:
+	for spot in _corner_spots:
+		if not is_instance_valid(spot):
+			continue
+		var i: int = spot.get_meta("corner")
+		match Display.quality:
+			Display.HIGH:
+				spot.visible = true
+				spot.light_energy = spot.get_meta("energy")
+			Display.MEDIUM:
+				spot.visible = i == 0 or i == 3
+				spot.light_energy = float(spot.get_meta("energy")) * 1.6
+			_:
+				spot.visible = false
 
 
 ## "flame": Größe der Flamme in Towerbreiten, sitzt oben auf dem Modell (Lagerfeuer, Kohlenbecken).

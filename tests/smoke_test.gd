@@ -1365,8 +1365,9 @@ func _fx_test() -> void:
 			if not ResourceLoader.exists(str(l.get("tex", ""))):
 				missing.append(l.get("tex", ""))
 	for id in FxData.shot_ids(["line", "projectile", "nova"]):
-		if not ResourceLoader.exists(str(FxData.shot(id).get("sheet", ""))):
-			missing.append(FxData.shot(id).get("sheet", ""))
+		var shot := FxData.shot(id)
+		if str(shot.get("procedural", "")).is_empty() and not ResourceLoader.exists(str(shot.get("sheet", ""))):
+			missing.append(shot.get("sheet", ""))
 	check(missing.is_empty(), "Effekt-Texturen vorhanden %s" % [missing])
 	var without := []
 	for id in Database.tower_ids():

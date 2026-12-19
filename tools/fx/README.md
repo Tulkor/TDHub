@@ -1,5 +1,13 @@
 # Effekte umwandeln
 
+Art-Pass A2: `prozedurale_effekte.py` registriert sieben Mesh-Geschosse und drei
+begrenzte Treffer. Der Kenney-Import ruft es am Ende automatisch auf; mit
+`python tools/fx/prozedurale_effekte.py --pruefen` den Datenstand prüfen.
+Die Geometrie entsteht in `scripts/game/fx_procedural.gd` ohne neue Bildassets.
+`vorschau.tscn -- --schuesse=stone_arc,arrow,...` zeigt Geschosse,
+`--effekttower=storm_cloud,tornado,...` die dauerhaften Tower-Effekte.
+`--nur=frost_ring,acid_cloud` beschränkt die Vorschau auf diese Treffer.
+
 Alle Effekte im Spiel kommen aus dem Kenney Particle Pack (CC0, `assets/fx/kenney/`). Nur Material mit einer
 Lizenz verwenden, die Weitergabe im öffentlichen Repo und Verkauf des Spiels erlaubt (keine Asset-Store- oder
 Stock-Video-Dateien, nichts mit NC oder unklarer Herkunft).
@@ -15,7 +23,7 @@ Stock-Video-Dateien, nichts mit NC oder unklarer Herkunft).
 Heruntergeladene Pakete und Videos immer in einen eigenen, leeren Ordner entpacken und mit `python3 -I` verarbeiten.
 
 Im Spiel: `scripts/game/fx_data.gd` wählt die Effekte pro Tower (Felder `hit_fx`/`shot_fx` in der Tower-Datei,
-sonst automatisch nach Farbe; Regeln in `data/fx/shots.json` → `auto`), `scripts/game/fx_player.gd` spielt sie ab.
+sonst Element aus `data/fx/elements.json`, Fähigkeit und schließlich Farbe; Regeln in `data/fx/shots.json` → `auto`), `scripts/game/fx_player.gd` spielt sie ab.
 Splash nimmt Feuer (`fire_orb` + `bk_explosion`) nur für warme Tower (`auto.warm`, rot bis gelb), sonst
 Energiekugel + Spritzer (`energy_orb` + `kb_splash`, auf die Towerfarbe gedreht). Treffer eines Geschosses
 starten erst beim Einschlag. Jeder Treffer leuchtet kurz als Licht in seiner Farbe (`OmniLight3D` aus einem Pool

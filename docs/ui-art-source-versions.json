@@ -1,0 +1,172 @@
+{
+  "status": "integrated_draft_review",
+  "main": {
+    "ref": "origin/main",
+    "sha": "6f2d7bb9e1ee92d231c5b75476a82ac71c22c35c",
+    "counts": {
+      "heroes": 4,
+      "items": 30,
+      "glb": 13,
+      "shots": 5,
+      "sounds": 13,
+      "youtd_towers": 690
+    }
+  },
+  "full_visual_state": {
+    "ref": "origin/claude/art-pass-a2-nachbesserung",
+    "sha": "2bfd1361f0f786e9bf00681556191c405d6b28c5",
+    "contains": "origin/claude/project-thread-gmxnxm",
+    "counts": {
+      "heroes": 24,
+      "items": 57,
+      "glb": 59,
+      "shots": 12,
+      "sounds": 14,
+      "youtd_towers": 690
+    }
+  },
+  "heroes": {
+    "main": {
+      "heroes": 4,
+      "items": 30,
+      "glb": 13
+    },
+    "full_visual_state": {
+      "heroes": 24,
+      "items": 57,
+      "glb": 59
+    }
+  },
+  "open_prs": [
+    139,
+    140,
+    141,
+    142,
+    145,
+    146,
+    147,
+    148,
+    149
+  ],
+  "merge_conflicts": [
+    "AGENTS.md",
+    "docs/claude/netz.md",
+    "docs/claude/werkzeuge.md",
+    "scripts/heroes/hd_game.gd",
+    "scripts/heroes/hd_hud.gd",
+    "scripts/net/net_panel.gd",
+    "tools/run_tests.sh",
+    "tools/test_auswahl.py"
+  ],
+  "existing_prs_modified": false,
+  "integration": {
+    "branch": "codex/spielstand-abgleich",
+    "merge_sha": "8bd318ebb45860a3886ddbf4b1e0f187dac57056",
+    "contains_main": true,
+    "contains_full_visual_state": true,
+    "status": "targeted_checks_passed_full_check_unverified",
+    "godot": "4.3.stable.official.77dcf97d8",
+    "renderer": "Forward+ / Vulkan",
+    "old_art_draft": "b14ec56",
+    "old_art_draft_branch": "codex/ui-art-pass-2",
+    "old_art_draft_accepted": false,
+    "pull_request": 164,
+    "limitations": [
+      "Vor-PR-Gesamtlauf abgebrochen, da parallele Läufe dieselben Standardlogs nutzten; keine BEREIT-Aussage.",
+      "Separat dokumentierter Bot-Ausweichbefund des vollständigen Bollwerk-Stands bleibt zu prüfen.",
+      "Keine neue 40-Wellen-Balancefreigabe."
+    ]
+  },
+  "pr_sources": [
+    {
+      "number": 139,
+      "state": "open",
+      "draft": false,
+      "head": "codex/windows-tools-ready-20261116",
+      "sha": "344a4185ed4773f7811159566d33aa5947c66d57",
+      "base": "main",
+      "base_sha": "b78c3622eeca82a0ece88aac73cb6f6da7cdca5b",
+      "title": "Windows-Werkzeuge stumm ausführen und Bildmarkierung ergänzen"
+    },
+    {
+      "number": 140,
+      "state": "open",
+      "draft": false,
+      "head": "codex/terrain-lighting-materials-20261116",
+      "sha": "f4038f0b63a409a87e10d01d510a7ea2a88ba0c2",
+      "base": "main",
+      "base_sha": "b78c3622eeca82a0ece88aac73cb6f6da7cdca5b",
+      "title": "Terrainrelief, Materialreflexionen und Lichtprofile vereinheitlichen"
+    },
+    {
+      "number": 141,
+      "state": "open",
+      "draft": false,
+      "head": "codex/effect-script-editor-20261116",
+      "sha": "7e12ad334a9a14884bf2637d8f37274bb4fa3664",
+      "base": "main",
+      "base_sha": "b78c3622eeca82a0ece88aac73cb6f6da7cdca5b",
+      "title": "Effektsprache für Tower und Item-Editor integrieren"
+    },
+    {
+      "number": 142,
+      "state": "open",
+      "draft": false,
+      "head": "claude/project-thread-q6lndo",
+      "sha": "edbf6fcc8b812459a799bd8e115292819c317936",
+      "base": "claude/bollwerk-oberflaechen",
+      "base_sha": "d00431bf6c6b97527a34c935892979d60b9f22ca",
+      "title": "Bollwerk: alle 35 Gegnermodelle ausgefeilter"
+    },
+    {
+      "number": 145,
+      "state": "open",
+      "draft": true,
+      "head": "claude/project-thread-gmxnxm",
+      "sha": "fdb1ee09c6323b645359685a9561f3b5db4ed5d6",
+      "base": "codex/bollwerk-gegner-items-vielfalt",
+      "base_sha": "66797daa2faff7b03221ff3f0af3cc7d436ecd1c",
+      "title": "Leistung: Wald-Modi schneller, SSAO/SSIL je Grafikstufe, Messwerkzeuge"
+    },
+    {
+      "number": 146,
+      "state": "open",
+      "draft": true,
+      "head": "codex/bollwerk-gegner-items-pr",
+      "sha": "ddbac5eca9bfa4536e52dccf44f8335974f2ae71",
+      "base": "claude/project-thread-gmxnxm",
+      "base_sha": "6d352bf3ab4468188aef11f1db3a214aa733ff26",
+      "title": "Bollwerk: Gegnerrollen, aktive Items, Meisterschaft und Szepter"
+    },
+    {
+      "number": 147,
+      "state": "open",
+      "draft": true,
+      "head": "codex/art-pass",
+      "sha": "5ac6475fe2bf38c5714e63aafc3b5d83f3e0b91c",
+      "base": "claude/art-pass",
+      "base_sha": "ec1462edb0c01ccb23fd0a99539e1cdbe7628031",
+      "title": "Art-Pass A1: Tower-Effekte und Sounds nach Element"
+    },
+    {
+      "number": 148,
+      "state": "open",
+      "draft": true,
+      "head": "codex/art-pass-a2",
+      "sha": "11bfb052b1fa03fdd4b81a007e8caac0d8693c68",
+      "base": "codex/art-pass",
+      "base_sha": "5ac6475fe2bf38c5714e63aafc3b5d83f3e0b91c",
+      "title": "Art-Pass A2: prozedurale Geschosse und acht eeve-Effekttower"
+    },
+    {
+      "number": 149,
+      "state": "open",
+      "draft": false,
+      "head": "claude/project-thread-3v7ghw",
+      "sha": "650a5667f762cae729c70617691390a078b53084",
+      "base": "main",
+      "base_sha": "8e808caa23eeb9cf29426e92edffc80982ff9496",
+      "title": "UI-Prüfung: BBCode und Platzhalter nicht als Text zählen"
+    }
+  ]
+}

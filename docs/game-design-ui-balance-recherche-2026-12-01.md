@@ -280,3 +280,43 @@ Weitere gesichtete Quellen: [Ironhide Entwickler-Q&A](https://www.ironhidegames.
 **Geprüft:** Webquellen, gezielte Codelektüre in den genannten lokalen Ständen und Auswertung der historischen Matrix. Dokumentation und lokale Verweise geprüft; keine neue Laufzeit- oder Balance-Freigabe.
 
 **Offen:** Aktuellen Zielbranch und Herkunft der Testlauf-Erweiterungen feststellen, Referenz-Builds und gewünschte Schwierigkeitsziele festlegen, anschließend ausgewählte Pakete umsetzen und gezielt prüfen.
+
+## Vollständiger Versionsabgleich für den UI-/Art-Pass
+
+Nach `git fetch origin` wurden alle Remote-Branches, sämtliche lokalen Worktrees und alle offenen PRs ohne Altersfilter geprüft. Der 14-Tage-Standard von `tools/prs.sh offen` blendete die tatsächlich noch offenen PRs #139–#142 und #145–#149 aus. Eine leere Ausgabe bedeutete daher nicht, dass die aktuellen Entwicklungsstände in main lagen.
+
+| Bereich | Befund | Maßgeblicher Abgleich |
+|---|---|---|
+| Bollwerk | Main: 4 Helden, 30 Items, 13 Helden-/Gegner-GLBs. Vollstand: 24 Helden, 57 Items, 59 GLBs (24 Helden, 35 Gegner); Stadt, Kathedrale, Erkundung, gotische Torwerke und neuer UI-Stil. | `claude/art-pass-a2-nachbesserung` (`2bfd136`) enthält `claude/project-thread-gmxnxm` (`fdb1ee0`) vollständig. |
+| Hub/GemTD | Vollstand enthält weitere UI-/Boden-/Modell- und Darstellungsarbeit; main enthält spätere Bedien- und Netzkorrekturen. | Beide Stände erhalten, keine pauschale Dateiersetzung. |
+| eeveTD | Vollstand enthält gekachelten/geblockten Wald, GroundWear und Leistungsverbesserungen. | Zusätzliche Details müssen auf diesen Aufbau, nicht auf den alten Waldgenerator. |
+| Shopping Maul | Die Stadtentwicklung liegt im Vollstand; main besitzt jüngere Snapshot-/Kurven-Netzänderungen und UI-Fixes. | Neuere Stadt plus main-Netzcode; Helligkeitswunsch anschließend erneut prüfen. |
+| Randgruppen | Szenerie-/Batching-Unterschiede; keine neue Rasse durch bloßen Branchwechsel. | Aktuellen Szeneriepfad erhalten und neu aufnehmen. |
+| YouTD | Beide Stände haben 690 Tower; Unterschiede betreffen Darstellung, Oberfläche und Integration. | Vorhandene Bibliothek prüfen, keine Behauptung, alle Modelle müssten neu gebaut werden. |
+| Survivors | Vollstand hat neuere Darstellungsarbeit; main zusätzliche UI-/Ablaufkorrekturen. | Korrekturen beider Seiten behalten. |
+| VFX/Sound | Main hat 5 Schusseffekte, Vollstand 12 plus Elementzuordnung, prozedurale Geometrie und vergrößerte Bodentreffer. | Neue Werkstatt und eigene Sounds auf der vollständigen Effektbibliothek aufbauen. |
+| Windows-Aufnahmen | Vollstand hat bereits ein isoliertes Testprojekt, Bildschirm 2 und No-Focus vor Fenstererzeugung. | Diesen robusteren Starter behalten; den alten Starter nicht neu darüberkopieren. |
+
+Die lokalen Claude-Arbeitsordner und die abgekoppelten Referenz-/Leistungsstände wurden nur lesend geprüft. Dort liegende Testlauf-Änderungen wurden nicht verändert und sind keine neuere Grafikbasis. `2bfd136` enthält die bekannten Leistungs- und Codex-Referenzcommits. `claude/art-pass` (`c6dee22`) hat gegenüber der gemeinsamen Linie zusätzliche Auftragsdokumentation, keinen weiteren implementierten A3-Soundstand.
+
+Die gemeinsame Arbeitsbasis liegt lokal auf dem eigenen Branch `codex/spielstand-abgleich`: Merge `8bd318e` enthält `main` (`6f2d7bb`) und den vollständigen Grafikstand (`2bfd136`) als Eltern. Claudes Branches und Arbeitsordner wurden nicht verändert. Acht Konfliktdateien: `AGENTS.md`, `docs/claude/netz.md`, `docs/claude/werkzeuge.md`, `scripts/heroes/hd_game.gd`, `scripts/heroes/hd_hud.gd`, `scripts/net/net_panel.gd`, `tools/run_tests.sh`, `tools/test_auswahl.py`. Die Übersetzungsdatei wird durch den vorhandenen Merge-Treiber zusammengeführt.
+
+Offene PRs bleiben offen; insbesondere #148 bleibt unangetastet. Die korrigierte Basis wird in diesem eigenen Integrationsbranch geprüft. Der bisherige Art-Pass-Entwurf bleibt auf `codex/ui-art-pass-2` bei `b14ec56` gesichert; insbesondere dessen einfache Torwerk-Änderungen dürfen die bereits vorhandenen gotischen Bauten nicht ersetzen. Historische Bilder und Testergebnisse werden nicht als Abnahme dieser neuen Basis ausgegeben.
+
+### Arbeitsstand und Prüfung der Versionskorrektur
+
+- **Quellen festgehalten:** [Maschinenlesbarer Abgleich](ui-art-source-versions.json) mit vollständigen Commit-IDs. Ein Branchdatum oder ein aktuelles main allein ist kein Nachweis des neuesten Spielinhalts.
+- **Alle sieben Modi plus Hub neu aufgenommen:** [Bollwerk](screens/versions/bollwerk.jpg), [Hub](screens/versions/hub.jpg), [GemTD](screens/versions/gemtd.jpg), [eeveTD](screens/versions/eevetd.jpg), [Shopping Maul](screens/versions/shoppingmaul.jpg), [Randgruppen](screens/versions/randgruppen.jpg), [YouTD](screens/versions/youtd.jpg), [Survivors](screens/versions/survivors.jpg). Diese Aufnahmen zeigen die kombinierte Basis vor der Übertragung des neuen Art-Passes.
+- **Laufzeit:** Godot `4.3.stable.official.77dcf97d8`, Vulkan/Forward+ auf RX 9070 XT; keine neue Engine und kein Export-Build. Sämtliche GPU-Aufnahmen bestätigen Bildschirm 2 und No-Focus bereits ab Fenstererzeugung, mit Dummy-Audio. Bei der Prozessprüfung lief keine alte interaktive Godot-Vorschau mehr.
+- **Integration:** Koop-Initialisierung und neuer Bollwerk-Skin bleiben erhalten; main-Neustart und Tastaturfokus-Korrektur sind übernommen. Das Mitspielerpanel behält Ping/Datenrate. Der Teststarter kombiniert getrennte Testprofile aus main mit Dummy-Audio. Prüfregister enthält sowohl B3/Protokoll als auch Terrain/Rigging.
+- **Veralteter Test:** `heroesroster` erwartete noch höchstens acht Laternen, obwohl der bereits vorhandene Grafikstand auf Wunsch vom 19.11. 14 (Niedrig: fünf) verwendet. Der Test prüft nun dieses Budget und die zugehörigen Schattenlimits 0/3/6. Die Beleuchtung selbst wurde dabei nicht geändert.
+- **Künftige Lageberichte:** `tools/prs.sh offen` berücksichtigt jetzt alle Altersstufen; `--tage=N` bleibt ein optionaler Filter. `tools/lage.sh` nennt diese Daten korrekt ungemergte PR-Stände, da reine Git-Refs den Offen-/Geschlossen-Status auf GitHub nicht abbilden. Die neun tatsächlich offenen PRs wurden zusätzlich über GitHub geprüft.
+
+Die historischen Balance-Rohdaten bleiben ihrem damaligen Fingerabdruck zugeordnet. Durch die neue gemeinsame Basis werden sie nicht nachträglich zu Balance-Nachweisen für den erweiterten Bollwerk-Kader. Eine neue 40-Wellen-Balancebewertung ist weiterhin offen.
+
+
+### Prüfstatus des Integrations-PRs
+
+[PR #164](https://github.com/Tulkor/TDHub/pull/164) ist ausdrücklich ein Entwurf. Die gezielten Integrationsprüfungen sind grün (Kader 1265, Gegnerrollen 884, Itemeffekte 697, Netzzustand 70, echtes Koop-Paar 24, Bollwerk-UI 81, Hub-UI 139, Netzwerk 26). Der vorhandene Smoke-Test setzte für jedes Geschoss ein Sprite-Sheet voraus; bei sieben vorhandenen prozeduralen Geschossen ist das falsch. Er akzeptiert jetzt deren Geometriepfad, während fehlende Sheets für texturbasierte Geschosse weiterhin Fehler sind. Eigene Effekt-Prüfungen decken den prozeduralen Pfad ab.
+
+Der umfassende Vor-PR-Lauf wurde abgebrochen, weil ein paralleler Lauf die Standardlogs ebenfalls beschrieb. Die folgenden Prüfungen erhalten eigene Logverzeichnisse über `tools/windows.ps1 -Tool tools/kurz.sh -ToolArgs '--name=…,env,LOG_DIR=.godot/<eigener-name>,tools/run_tests.sh,…'`. Es gibt deshalb **noch keine vollständige BEREIT-/Merge-Freigabe**. Ein separat sichtbarer Befund des vollständigen Bollwerk-Stands (`heroes`: Bot weicht in einer Partie keiner Warnfläche aus) muss unabhängig vom visuellen Übergangstest eingeordnet werden; nicht durch Abschwächen der Balance-Prüfung beseitigen.

@@ -7,6 +7,8 @@ extends Node3D
 ## Außerhalb der Karte geht die Stadt OUTER Felder weit weiter (Boden, Häuser, Bäume), damit man beim
 ## weitesten Zoom am Rand nicht ins Leere schaut (wie der Wald in eeveTD).
 
+const StaticMeshBatch = preload("res://scripts/map/static_mesh_batch.gd")
+static var tree_cell := 16.0  ## Kachelgröße der Baum-MultiMeshes (Weltmaß, ein Feld = 0,5; 0 = eine je Art)
 const N := "res://assets/models/nature/%s.glb"
 const C := "res://assets/models/city/%s.glb"
 ## Bäume: [Modell, Höhe von, Höhe bis, Gewicht]
@@ -153,15 +155,13 @@ func _add_walks(walks: Array[Vector2]) -> void:
 	var block := 4.0 * Board3D.CELL
 	var slab := BoxMesh.new()
 	slab.size = Vector3(block, CURB_HEIGHT, block)
-	var walk := StandardMaterial3D.new()
-	walk.albedo_texture = load("res://assets/textures/ground/cobble.jpg")
-	walk.normal_enabled = true
-	walk.normal_texture = load("res://assets/textures/ground/cobble_normal.jpg")
-	walk.uv1_triplanar = true
-	walk.uv1_world_triplanar = true
-	walk.uv1_scale = Vector3.ONE * 0.6
-	walk.albedo_color = Color(0.92, 0.9, 0.86)
-	walk.roughness = 0.9
+	var walk := ShaderMaterial.new()
+	walk.shader = load("res://assets/shaders/ground_surface.gdshader")
+	walk.set_shader_parameter("albedo_tex", load("res://assets/textures/ground/cobble.jpg"))
+	walk.set_shader_parameter("normal_tex", load("res://assets/textures/ground/cobble_normal.jpg"))
+	walk.set_shader_parameter("specular_tex", load("res://assets/textures/ground/cobble_specular.png"))
+	walk.set_shader_parameter("texture_scale", 0.6)
+	walk.set_shader_parameter("tint", Color(0.92, 0.9, 0.86))
 	slab.material = walk
 	_add_flat(slab, walks, CURB_HEIGHT / 2.0)
 	# Bordstein: heller Rand um die Platte
@@ -240,6 +240,10 @@ func _add_soil(at: Array[Vector2]) -> void:
 	mat.shader = load(SOIL_SHADER)
 	mat.set_shader_parameter("dirt", load("res://assets/textures/ground/dirt.jpg"))
 	mat.set_shader_parameter("grass", load("res://assets/textures/ground/grass_a.jpg"))
+	mat.set_shader_parameter("dirt_normal", load("res://assets/textures/ground/dirt_normal.jpg"))
+	mat.set_shader_parameter("grass_normal", load("res://assets/textures/ground/grass_a_normal.jpg"))
+	mat.set_shader_parameter("dirt_specular", load("res://assets/textures/ground/dirt_specular.png"))
+	mat.set_shader_parameter("grass_specular", load("res://assets/textures/ground/grass_a_specular.png"))
 	quad.material = mat
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -324,14 +328,10 @@ func _add_multimesh(path: String, xfs: Array, shadows: bool, tint: bool) -> void
 				mesh.surface_set_material(i, t)
 				# Auch deckende Baumteile übernehmen ihre Textur/Farbe; die Basis bleibt fest.
 				mesh.surface_set_material(i, VisualFx.wind_material(t, mesh.get_aabb(), self))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xfs.size()
-	for i in xfs.size():
-		mm.set_instance_transform(i, xfs[i] * m[1])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.extra_cull_margin = 0.5 if tint else 0.0
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
+	var placed := []
+	for xf in xfs:
+		placed.append(xf * m[1])
+	# In Kacheln, damit Godot außerhalb des Bildes weglässt und weiter weg LOD nimmt (Leistung, 2026-11-25)
+	StaticMeshBatch.add_nodes(self, mesh, placed, tree_cell,
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			1, GeometryInstance3D.GI_MODE_DISABLED, 0.5 if tint else 0.0)

@@ -11,9 +11,8 @@ const MAX_DISTANCE := 90.0
 const EDGE_MARGIN := 6.0
 ## Ab so vielen Pixeln Mausweg gilt ein Rechtsklick als Ziehen und nicht als Klick.
 const DRAG_THRESHOLD := 6.0
-## So weit (Einheiten) darf das Bild über den Kartenrand hinausreichen (Wunsch von Lukas: Kamera auf das
-## Spielfeld und nur minimal außerhalb beschränkt, in allen Modi).
-const VIEW_MARGIN := 3.0
+## Erlaubter Überhang über den Kartenrand in Welteinheiten (Lukas 2026-11-17: etwas mehr Spielraum).
+const VIEW_MARGIN := 8.0
 ## Strahlen am oberen Bildrand mindestens so steil nach unten rechnen: bei flacher Kamera träfen sie den
 ## Boden erst am Horizont (Neigung -20°), der Bereich dahinter zählt nicht.
 const MIN_RAY_DOWN := 0.3
@@ -144,8 +143,9 @@ func _edge_input() -> Vector2:
 
 
 func _clamp_target() -> void:
-	target.x = clampf(target.x, bounds.position.x, bounds.end.x)
-	target.z = clampf(target.z, bounds.position.y, bounds.end.y)
+	var room := bounds.grow(VIEW_MARGIN)
+	target.x = clampf(target.x, room.position.x, room.end.x)
+	target.z = clampf(target.z, room.position.y, room.end.y)
 
 
 func _apply() -> void:
@@ -241,6 +241,14 @@ static func _sky() -> Sky:
 	return sky
 
 
+## SSAO und SSIL nur auf Grafikstufe Hoch (Leistung 2026-11-25: beide zusammen kosten in Randgruppen TD
+## auf einer RX 9070 XT 1,5 ms je Bild, einzeln abgeschaltet spart kaum etwas, weil sie Vorarbeit teilen).
+static func _ao_quality(env: Environment, look: Dictionary) -> void:
+	var high := Display.quality == Display.HIGH
+	env.ssao_enabled = high and float(look.get("ssao", 0.0)) > 0.0
+	env.ssil_enabled = high and float(look.get("ssil", 0.0)) > 0.0
+
+
 ## Licht und Himmel für eine 3D-Szene anlegen. Werte aus FieldStyle.env(), fehlende Schlüssel
 ## nehmen den Arcade-Stand (FieldStyle.ENV_DEFAULT). Gibt die Knoten zurück, damit ein Modus
 ## (z. B. eine Nachtversion) sie nachträglich ändern kann: {"env", "sun", "fill"}.
@@ -307,6 +315,7 @@ static func add_environment(parent: Node, look: Dictionary = {}, filter := true)
 		env.ssil_enabled = true
 		env.ssil_radius = 3.0
 		env.ssil_intensity = look.ssil
+	_ao_quality(env, look)
 	# Volumen-Nebel: Licht der Laternen und Treffer wird im Dunst sichtbar
 	if look.vol_fog > 0.0:
 		env.volumetric_fog_enabled = true
@@ -329,6 +338,10 @@ static func add_environment(parent: Node, look: Dictionary = {}, filter := true)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
+	# Grafikstufe zur Laufzeit gewechselt: Umgebungsverdeckung nachziehen, Verbindung endet mit der Szene
+	var on_quality := func(): _ao_quality(env, look)
+	Display.quality_changed.connect(on_quality)
+	we.tree_exiting.connect(func(): Display.quality_changed.disconnect(on_quality), CONNECT_ONE_SHOT)
 	parent.add_child(sun)
 	# Gegenlicht von der anderen Seite ohne Schatten: hellt Schattenseiten in einer kühlen Farbe auf,
 	# damit Tower und Gegner Form bekommen statt einer flachen dunklen Seite
