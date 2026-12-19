@@ -217,7 +217,8 @@ func _test_streets(game: HdGame) -> void:
 	check(int(paving.get_meta("streets"))>=15 and int(paving.get_meta("plazas"))>=2 and int(paving.get_meta("curbs"))>500,"Gassen und Plätze sind eigene Pflasterflächen mit Steinbord")
 	var touches_lane := 0
 	for piece in paving.get_meta("pieces"):
-		if preload("res://scripts/heroes/hd_city_streets.gd")._touch_lane(piece,game.arena_layout,float(game.cfg.arena.road_width)*.5+.45):touches_lane+=1
+		var polygon := preload("res://scripts/heroes/hd_city_streets.gd")._piece_polygon(piece)
+		if game.get_meta("lane_paving_outlines").any(func(lane): return not Geometry2D.intersect_polygons(polygon,lane).is_empty()): touches_lane+=1
 	check(touches_lane>=8,"Mehrere Gassen münden an einer Monsterstraße")
 	check(game.find_children("Basaltvorplatz*","MeshInstance3D",true,false).is_empty(),"Keine runden Pflasterflecken mehr unter Türmen und Toren")
 

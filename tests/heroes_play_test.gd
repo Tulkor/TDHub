@@ -114,7 +114,7 @@ func _ready() -> void:
 	var plaza: MeshInstance3D=g.get_node("SchwarzeKathedrale/FortressLightPaving")
 	var basalt: MeshInstance3D=g.get_node("SchwarzeKathedrale/FortressDarkPaving")
 	check(plaza.material_override==HdCathedral.path_material(),"Feste-Vorplatz verwendet exakt dasselbe weltkoordinatenbasierte Pflaster wie die Monsterwege")
-	check(plaza.mesh.top_radius>basalt.mesh.size.x*.5 and basalt.position.y>plaza.position.y+plaza.mesh.height*.5,"Dunkles Pflaster deckt den größeren hellen Pflasterkreis von oben vollständig ab")
+	check(float(plaza.get_meta("plaza_radius"))>basalt.mesh.size.x*.5 and basalt.position.y>.005,"Dunkles Pflaster deckt den größeren hellen Pflasterkreis von oben vollständig ab")
 	check(not g.arena_layout.inside(Vector3(-53, 0, -53), 0), "Benachbarte Kartenseiten haben keinen unbeabsichtigten Durchgang")
 	for pair in 4:
 		var a: HdRoad = g.roads[pair * 2]

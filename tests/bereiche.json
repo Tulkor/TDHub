@@ -11,6 +11,13 @@
   ],
   "immer": ["tabelle", "ui", "maps", "marken", "werkzeuge", "auswahl", "systeme_pruefen", "skripte"],
   "regeln": [
+    ["scripts/heroes/hd_paving_mesh.gd", ["heroespaving", "heroesplay", "heroesexplore", "heroeszfight"]],
+    ["scripts/heroes/hd_city_streets.gd", ["heroespaving", "heroesplay", "heroesexplore", "heroesseams", "heroeszfight"]],
+    ["scripts/heroes/hd_road_paving.gd", ["heroespaving", "heroesplay", "heroesseams", "heroeszfight"]],
+    ["scripts/heroes/hd_road_details.gd", ["heroespaving", "heroesplay", "heroeszfight"]],
+    ["scripts/heroes/hd_terrain.gd", ["heroespaving", "heroesplay", "heroesseams", "heroeszfight", "heroesfinal"]],
+    ["tests/lib/paving_probe.gd", ["heroespaving"]],
+    ["tests/heroes_paving_test.*", ["heroespaving"]],
     ["scripts/game/tower.gd", ["towgemtd", "toweeve", "towmaul", "towrg", "youtd", "fxprocedural"]],
     ["scripts/game/tower_models.gd", ["towgemtd", "toweeve", "towmaul", "towrg", "youtd", "fxprocedural"]],
     ["data/tower_models.json", ["towgemtd", "toweeve", "towmaul", "towrg", "youtd", "fxprocedural"]],
@@ -124,7 +131,7 @@
 
     ["scripts/heroes/hd_city_layout.gd", ["heroesexplore", "heroesplay", "heroesseams", "heroeszfight"]],
     ["scripts/heroes/hd_settlement_streets.gd", ["heroesexplore", "heroeszfight"]],
-    ["scripts/heroes/hd_cathedral.gd", ["heroesexplore", "heroesplay", "heroeszfight"]],
+    ["scripts/heroes/hd_cathedral.gd", ["heroesexplore", "heroesplay", "heroeszfight", "heroespaving"]],
     ["scripts/heroes/hd_arena*.gd", ["heroesexplore", "heroesplay", "heroesseams", "heroeszfight"]],
     ["scripts/heroes/hd_exploration*.gd", ["heroesexplore", "heroesplay", "heroesnetstate", "heroescoop"]],
     ["data/heroes_secrets.json", ["heroesexplore", "heroesplay", "heroesnetstate", "heroescoop"]],

@@ -12,9 +12,6 @@ const LIFT := .06
 const SKIRT := .14
 const CURB := Vector3(.24,.14,1.0)
 const CELL := 8.0
-## Punktabstand am Rand und im Innenraster des Pflaster-Meshes (m).
-const EDGE_STEP := .5
-const INNER_STEP := 1.5
 const CityLayout := preload("res://scripts/heroes/hd_city_layout.gd")
 
 
@@ -42,6 +39,8 @@ static func build(game, parent: Node3D) -> Node3D:
 		var r: String=reason.call(p)
 		if r!="":why[r]=int(why.get(r,0))+1
 		return r==""
+	var paving_ok := func(p: Vector3) -> bool:
+		return reason.call(p) in ["", "lane"]
 	var pieces: Array=[]
 	var town: Array=houses.filter(func(s):return s.get("town",false))
 	var plazas: Array=cathedral.get_meta("settlement_plazas",[])
@@ -66,7 +65,7 @@ static func build(game, parent: Node3D) -> Node3D:
 				# Gassenenden laufen weiter bis zur nächsten Monsterstraße, wenn sie frei dorthin kommen.
 				var from := _reach(int(pair),start-4.0,-1.0,ok,reason,houses)
 				var to := _reach(int(pair),float(xs[i])+4.0,1.0,ok,reason,houses)
-				_strip(pieces,_street_points(int(pair),from,to),STREET_HALF,ok,houses,false)
+				_strip(pieces,_street_points(int(pair),from,to),STREET_HALF,paving_ok,houses,false)
 				if not last:start=xs[i+1]
 	# Plätze: unregelmäßige Vierecke entlang der Gasse, mit Bord, wo keine Gasse einmündet.
 	for plaza in plazas:
@@ -95,11 +94,11 @@ static func build(game, parent: Node3D) -> Node3D:
 				line.append(Vector3(x,0,lerpf(z0,z1,float(k)/12.0)))
 			if not (_on_paving(pieces,line[0]) and _on_paving(pieces,line[-1])):continue
 			if line.all(func(p):return ok.call(p) and not _in_houses(houses,p,ALLEY_HALF+.3)):
-				_strip(pieces,line,ALLEY_HALF,ok,houses,true)
+				_strip(pieces,line,ALLEY_HALF,paving_ok,houses,true)
 				alleys+=1
 	# Jedes Pflasterstück hängt am Netz: was weder eine Lane noch ein angebundenes Stück berührt, bekommt
 	# die kürzeste freie Verbindung; Stücke ohne jede Verbindung entfallen (keine Pflasterinseln).
-	var connectors := _connect(pieces,layout,lane_clear,ok,houses)
+	var connectors := _connect(pieces,layout,lane_clear,ok,paving_ok,houses,game.get_meta("lane_paving_outlines",[]))
 	var grid := {}
 	for i in pieces.size():_register(grid,pieces[i],i)
 	var curbs: Array[Transform3D]=[]
@@ -114,7 +113,7 @@ static func build(game, parent: Node3D) -> Node3D:
 	if not pieces.is_empty():
 		var mesh := MeshInstance3D.new()
 		mesh.name="StreetPaving"
-		mesh.mesh=_union_mesh(layout,pieces,grid,lane_half)
+		mesh.mesh=_union_mesh(layout,pieces,grid,lane_half,game.get_meta("lane_paving_outlines",[]))
 		mesh.material_override=material()
 		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mesh)
@@ -205,7 +204,7 @@ static func _reach(pair: int, x: float, direction: float, ok: Callable, reason: 
 		var at := x+direction*float(k)*STEP
 		var p := Vector3(at,0,_street_z(pair,at))
 		var r: String=reason.call(p)
-		if r=="lane":return at-direction*STEP
+		if r=="lane":return at
 		if r!="" or _in_houses(houses,p,.5):return x
 	return x
 
@@ -228,27 +227,34 @@ static func _samples(piece: Dictionary) -> Array:
 	return out
 
 
-static func _touch_lane(piece: Dictionary, layout: HdArena, lane_clear: float) -> bool:
-	var reach := lane_clear+(float(piece.half) if piece.has("half") else 0.0)+.6
-	for p in _samples(piece):
-		if (p as Vector3).distance_to(layout.nearest(p))<reach:return true
-	return false
+static func _piece_polygon(piece: Dictionary) -> PackedVector2Array:
+	return PackedVector2Array(_outline(piece).map(func(p): return Vector2(p.x,p.z)))
 
 
-static func _connect(pieces: Array, layout: HdArena, lane_clear: float, ok: Callable, houses: Array) -> int:
-	var linked: Array=[]
-	for piece in pieces:linked.append(_touch_lane(piece,layout,lane_clear))
+static func _linked_pieces(pieces: Array, lane_outlines: Array) -> Array:
+	var polygons: Array = pieces.map(_piece_polygon)
+	var linked: Array = polygons.map(func(polygon):
+		return lane_outlines.any(func(lane): return not Geometry2D.intersect_polygons(polygon,lane).is_empty()))
+	var changed := true
+	while changed:
+		changed = false
+		for i in pieces.size():
+			if linked[i]: continue
+			for j in pieces.size():
+				if linked[j] and not Geometry2D.intersect_polygons(polygons[i],polygons[j]).is_empty():
+					linked[i] = true
+					changed = true
+					break
+	return linked
+
+
+static func _connect(pieces: Array, layout: HdArena, lane_clear: float, ok: Callable, paving_ok: Callable, houses: Array, lane_outlines: Array) -> int:
+	var linked: Array = _linked_pieces(pieces,lane_outlines)
 	var added := 0
 	for pass_index in 6:
 		var changed := false
-		# Über Berührung mit angebundenen Stücken ausbreiten.
-		for i in pieces.size():
-			if linked[i]:continue
-			for j in pieces.size():
-				if linked[j] and _samples(pieces[i]).any(func(p):return _on_paving([pieces[j]],p)):
-					linked[i]=true
-					changed=true
-					break
+		# Die echte Kontur muss sich berühren; bloße Nähe meldete zuvor falsche Anschlüsse.
+		linked = _linked_pieces(pieces,lane_outlines)
 		if linked.all(func(v):return v):break
 		# Kürzeste freie Verbindung von einem losen Stück zur Lane oder zu einem angebundenen Stück.
 		for i in pieces.size():
@@ -279,7 +285,7 @@ static func _connect(pieces: Array, layout: HdArena, lane_clear: float, ok: Call
 					break
 			if best.is_empty():continue
 			var before := pieces.size()
-			_strip(pieces,best[3],ALLEY_HALF,ok,houses,false)
+			_strip(pieces,best[3],ALLEY_HALF,paving_ok,houses,false)
 			for k in range(before,pieces.size()):linked.append(true)
 			if pieces.size()>before:
 				linked[i]=true
@@ -287,6 +293,7 @@ static func _connect(pieces: Array, layout: HdArena, lane_clear: float, ok: Call
 				changed=true
 		if not changed:break
 	# Was gar keinen Anschluss findet, wird nicht gepflastert.
+	linked = _linked_pieces(pieces,lane_outlines)
 	for i in range(pieces.size()-1,-1,-1):
 		if not linked[i]:pieces.remove_at(i)
 	return added
@@ -399,78 +406,12 @@ static func covered(game, p: Vector3, margin := 0.0) -> bool:
 	return not paving.is_empty() and _covered(paving.grid,paving.pieces,p,-1,margin)
 
 
-## Ein einziges Pflaster-Mesh über alle Gassen, Plätze und Anschlüsse: Punkte auf dem Außenrand der Vereinigung
-## plus Innenraster, Delaunay, nur Dreiecke auf Pflaster. Keine inneren Kanten, Stufen oder Doppelflächen.
-static func _union_mesh(layout: HdArena, pieces: Array, grid: Dictionary, lane_half: float) -> ArrayMesh:
-	var points := PackedVector2Array()
-	var seen := {}
-	var add := func(p: Vector2) -> void:
-		var key := Vector2i(roundi(p.x*20.0),roundi(p.y*20.0))
-		if seen.has(key):return
-		seen[key]=true
-		points.append(p)
-	for i in pieces.size():
-		var outline: Array=_outline(pieces[i])
-		for k in outline.size():
-			var a: Vector3=outline[k]
-			var b: Vector3=outline[(k+1)%outline.size()]
-			var count := maxi(1,ceili(Vector2(b.x-a.x,b.z-a.z).length()/EDGE_STEP))
-			for s in count:
-				var p := a.lerp(b,float(s)/count)
-				# Randpunkte, die in einem anderen Stück liegen, sind Innenpunkte der Vereinigung.
-				if _covered(grid,pieces,p,i,-.3):continue
-				add.call(Vector2(p.x,p.z))
-	var lo := Vector2(INF,INF)
-	var hi := -lo
-	for p in points:
-		lo=lo.min(p)
-		hi=hi.max(p)
-	var x := floorf(lo.x/INNER_STEP)*INNER_STEP
-	while x<=hi.x:
-		var z := floorf(lo.y/INNER_STEP)*INNER_STEP
-		while z<=hi.y:
-			if _covered(grid,pieces,Vector3(x,0,z),-1,-.6):add.call(Vector2(x,z))
-			z+=INNER_STEP
-		x+=INNER_STEP
-	var triangles := Geometry2D.triangulate_delaunay(points)
-	var heights := PackedFloat32Array()
-	heights.resize(points.size())
-	for i in points.size():heights[i]=_paving_height(layout,points[i],lane_half)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var edges := {}
-	for t in range(0,triangles.size(),3):
-		var ids := [triangles[t],triangles[t+1],triangles[t+2]]
-		var a: Vector2=points[ids[0]]
-		var b: Vector2=points[ids[1]]
-		var c: Vector2=points[ids[2]]
-		var center := (a+b+c)/3.0
-		if not _covered(grid,pieces,Vector3(center.x,0,center.y),-1,.02):continue
-		# Lange Dreiecke über Lücken hinweg (konkave Ecken) gehören nicht dazu.
-		if maxf(a.distance_to(b),maxf(b.distance_to(c),c.distance_to(a)))>INNER_STEP*2.2:continue
-		# Godot: Vorderseite im Uhrzeigersinn von oben gesehen.
-		if (b-a).cross(c-a)<0.0:ids=[ids[0],ids[2],ids[1]]
-		for k in 3:
-			st.set_normal(Vector3.UP)
-			var id: int=ids[k]
-			st.add_vertex(Vector3(points[id].x,heights[id],points[id].y))
-			var e := Vector2i(mini(ids[k],ids[(k+1)%3]),maxi(ids[k],ids[(k+1)%3]))
-			edges[e]=int(edges.get(e,0))+1
-	# Nur der Außenrand bekommt eine senkrechte Kante nach unten.
-	for e: Vector2i in edges:
-		if edges[e]!=1:continue
-		var a3 := Vector3(points[e.x].x,heights[e.x],points[e.x].y)
-		var b3 := Vector3(points[e.y].x,heights[e.y],points[e.y].y)
-		var out := Vector3(b3.z-a3.z,0,a3.x-b3.x).normalized()
-		var mid := (a3+b3)*.5
-		if _covered(grid,pieces,mid+out*.3,-1):out=-out
-		var a2 := a3-Vector3.UP*SKIRT
-		var b2 := b3-Vector3.UP*SKIRT
-		var quad := [a3,b3,a2,b3,b2,a2] if (b3-a3).cross(a2-a3).dot(out)<0.0 else [a3,a2,b3,b3,a2,b2]
-		for v in quad:
-			st.set_normal(out)
-			st.add_vertex(v)
-	return st.commit()
+## Ein Pflaster-Mesh: exakte Konturen, an der gemeinsamen Lane-Fläche abgeschnitten.
+static func _union_mesh(layout: HdArena, pieces: Array, _grid: Dictionary, lane_half: float, exclusions: Array) -> ArrayMesh:
+	var polygons: Array = pieces.map(func(piece):
+		return PackedVector2Array(_outline(piece).map(func(p): return Vector2(p.x,p.z))))
+	return preload("res://scripts/heroes/hd_paving_mesh.gd").build(polygons,exclusions,
+		func(p): return _paving_height(layout,p,lane_half))
 
 
 static func _outline(piece: Dictionary) -> Array:
@@ -481,12 +422,12 @@ static func _outline(piece: Dictionary) -> Array:
 	return left+right
 
 
-## Pflasterhöhe: leicht über dem Gelände, am Lane-Rand unter das Lane-Pflaster abgesenkt.
+## Pflasterhöhe: exakt an die Lane anschließen, außerhalb weich auf das Stadtgelände steigen.
 static func _paving_height(layout: HdArena, p: Vector2, lane_half: float) -> float:
 	var at := Vector3(p.x,0,p.y)
 	var ground := HdArenaMountains.ground_height(layout,at)
 	var lane := at.distance_to(layout.nearest(at))
-	return ground+lerpf(-.03,LIFT,smoothstep(lane_half-.2,lane_half+1.6,lane))
+	return lerpf(.005,ground+LIFT,smoothstep(lane_half,lane_half+1.6,lane))
 
 
 ## Lane-Bordsteine dort entfernen, wo eine Gasse einmündet (gleiche MultiMesh wie die Lane-Details).
