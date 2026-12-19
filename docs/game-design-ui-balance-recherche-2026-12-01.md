@@ -326,7 +326,7 @@ Der umfassende Vor-PR-Lauf wurde abgebrochen, weil ein paralleler Lauf die Stand
 
 ## Bollwerk: Pflaster- und Geländeübergänge auf der gesamten Hauptkarte
 
-Lukas hat die sichtbaren Übergänge am Feste-Vorplatz markiert und eine Prüfung über die ganze Karte beauftragt. Eigener Branch `codex/bollwerk-pflaster-uebergaenge`, aufbauend auf dem Versionsabgleich aus PR #164; kein Eingriff in PR #148 oder Claudes Arbeitsordner. Code-Stand `75be1f5`.
+Lukas hat die sichtbaren Übergänge am Feste-Vorplatz markiert und eine Prüfung über die ganze Karte beauftragt. Eigener Branch `codex/bollwerk-pflaster-uebergaenge`, [Folge-PR #165](https://github.com/Tulkor/TDHub/pull/165), aufbauend auf dem Versionsabgleich aus PR #164; kein Eingriff in PR #148 oder Claudes Arbeitsordner. Code-Stand `75be1f5`.
 
 ### Ursache und Änderung
 
