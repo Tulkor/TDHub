@@ -313,3 +313,10 @@ Offene PRs bleiben offen; insbesondere #148 bleibt unangetastet. Die korrigierte
 - **Künftige Lageberichte:** `tools/prs.sh offen` berücksichtigt jetzt alle Altersstufen; `--tage=N` bleibt ein optionaler Filter. `tools/lage.sh` nennt diese Daten korrekt ungemergte PR-Stände, da reine Git-Refs den Offen-/Geschlossen-Status auf GitHub nicht abbilden. Die neun tatsächlich offenen PRs wurden zusätzlich über GitHub geprüft.
 
 Die historischen Balance-Rohdaten bleiben ihrem damaligen Fingerabdruck zugeordnet. Durch die neue gemeinsame Basis werden sie nicht nachträglich zu Balance-Nachweisen für den erweiterten Bollwerk-Kader. Eine neue 40-Wellen-Balancebewertung ist weiterhin offen.
+
+
+### Prüfstatus des Integrations-PRs
+
+[PR #164](https://github.com/Tulkor/TDHub/pull/164) ist ausdrücklich ein Entwurf. Die gezielten Integrationsprüfungen sind grün (Kader 1265, Gegnerrollen 884, Itemeffekte 697, Netzzustand 70, echtes Koop-Paar 24, Bollwerk-UI 81, Hub-UI 139, Netzwerk 26). Der vorhandene Smoke-Test setzte für jedes Geschoss ein Sprite-Sheet voraus; bei sieben vorhandenen prozeduralen Geschossen ist das falsch. Er akzeptiert jetzt deren Geometriepfad, während fehlende Sheets für texturbasierte Geschosse weiterhin Fehler sind. Eigene Effekt-Prüfungen decken den prozeduralen Pfad ab.
+
+Der umfassende Vor-PR-Lauf wurde abgebrochen, weil ein paralleler Lauf die Standardlogs ebenfalls beschrieb. Die folgenden Prüfungen erhalten eigene Logverzeichnisse über `tools/windows.ps1 -Tool tools/kurz.sh -ToolArgs '--name=…,env,LOG_DIR=.godot/<eigener-name>,tools/run_tests.sh,…'`. Es gibt deshalb **noch keine vollständige BEREIT-/Merge-Freigabe**. Ein separat sichtbarer Befund des vollständigen Bollwerk-Stands (`heroes`: Bot weicht in einer Partie keiner Warnfläche aus) muss unabhängig vom visuellen Übergangstest eingeordnet werden; nicht durch Abschwächen der Balance-Prüfung beseitigen.
