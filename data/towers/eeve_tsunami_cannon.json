@@ -36,5 +36,7 @@
 		}
 	],
 	"model_tint": false,
-	"model_solid": true
+	"model_solid": true,
+	"element": "wasser",
+	"shot_fx": "water_jet"
 }
