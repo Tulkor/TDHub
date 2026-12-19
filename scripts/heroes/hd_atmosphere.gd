@@ -1,7 +1,7 @@
 class_name HdAtmosphere
 extends Node3D
 ## Warm road furniture and small signs of habitation. Static details share material batches;
-## only the nearest eight fires have lights/embers. No collision or simulation randomness.
+## The nearest 14 fires (five on Low) have lights/embers. No collision or simulation randomness.
 var game: Node3D
 var fires: Array[Vector3] = []
 var _lamps: Array[OmniLight3D] = []

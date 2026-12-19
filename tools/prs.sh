@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PRs ohne GitHub-API: liest die PR-Stände direkt aus git (refs/pull/N/head), statt list_pull_requests
 # und pull_request_read mit großen JSON-Antworten (PR-Texte, Kommentare) in den Kontext zu holen.
-#   tools/prs.sh offen [--tage=14] [--kurz]  ungemergte PRs: Nummer, Alter, Commits, Titel, Bereiche; Dateien, die
+#   tools/prs.sh offen [--tage=N] [--kurz]  ungemergte PR-Stände jeden Alters (0 = alle): Nummer, Alter, Commits, Titel, Bereiche; Dateien, die
 #                                    mehrere PRs ändern (= wahrscheinliche Konflikte beim Sammeln)
 #   tools/prs.sh sammeln 72 73 …     PR-Stände nacheinander in den aktuellen Branch mergen (Sammel-PR);
 #                                    hält beim ersten Konflikt mit Datei und Zeilen an
@@ -22,7 +22,7 @@ bereiche() {  # Dateiliste -> kurze Bereichsangabe (scripts/youtd, data/maul …
 }
 
 offen() {
-  local tage=14 kurz=0 now cut n ref ts ahead files
+  local tage=0 kurz=0 now cut n ref ts ahead files
   for a in "$@"; do case $a in --tage=*) tage=${a#--tage=} ;; --kurz) kurz=1 ;; esac; done
   holen
   now=$(date +%s); cut=$((now - tage * 86400))
@@ -31,7 +31,7 @@ offen() {
     n=${ref#pr/}
     git merge-base --is-ancestor "$ref" origin/main 2>/dev/null && continue
     ts=$(git log -1 --format=%ct "$ref")
-    [ "$ts" -lt "$cut" ] && continue
+    [ "$tage" -gt 0 ] && [ "$ts" -lt "$cut" ] && continue
     ahead=$(git rev-list --count --no-merges "origin/main..$ref")
     [ "$ahead" -eq 0 ] && continue
     [ $kurz -eq 1 ] && { printf '#%s ' "$n"; echo "#$n" >>/tmp/gemtd-prs-dateien; continue; }
@@ -44,7 +44,13 @@ offen() {
   local doppelt
   doppelt=$(awk '{ prs[$2] = prs[$2] " " $1; c[$2]++ } END { for (f in c) if (c[f] > 1) print "  " f ":" prs[f] }' /tmp/gemtd-prs-dateien | sort | head -20)
   [ -n "$doppelt" ] && { echo "Von mehreren PRs geändert (Konfliktgefahr):"; echo "$doppelt"; }
-  [ -s /tmp/gemtd-prs-dateien ] || echo "Keine offenen PRs der letzten $tage Tage."
+  if [ ! -s /tmp/gemtd-prs-dateien ]; then
+    if [ "$tage" -gt 0 ]; then
+      echo "Keine ungemergten PR-Stände der letzten $tage Tage; ältere mit --tage=0 prüfen."
+    else
+      echo "Keine PR-Stände außerhalb von origin/main."
+    fi
+  fi
 }
 
 konflikt_stellen() {

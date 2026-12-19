@@ -1,0 +1,74 @@
+{
+  "status": "integrated_testing",
+  "main": {
+    "ref": "origin/main",
+    "sha": "6f2d7bb9e1ee92d231c5b75476a82ac71c22c35c",
+    "counts": {
+      "heroes": 4,
+      "items": 30,
+      "glb": 13,
+      "shots": 5,
+      "sounds": 13,
+      "youtd_towers": 690
+    }
+  },
+  "full_visual_state": {
+    "ref": "origin/claude/art-pass-a2-nachbesserung",
+    "sha": "2bfd1361f0f786e9bf00681556191c405d6b28c5",
+    "contains": "origin/claude/project-thread-gmxnxm",
+    "counts": {
+      "heroes": 24,
+      "items": 57,
+      "glb": 59,
+      "shots": 12,
+      "sounds": 14,
+      "youtd_towers": 690
+    }
+  },
+  "heroes": {
+    "main": {
+      "heroes": 4,
+      "items": 30,
+      "glb": 13
+    },
+    "full_visual_state": {
+      "heroes": 24,
+      "items": 57,
+      "glb": 59
+    }
+  },
+  "open_prs": [
+    139,
+    140,
+    141,
+    142,
+    145,
+    146,
+    147,
+    148,
+    149
+  ],
+  "merge_conflicts": [
+    "AGENTS.md",
+    "docs/claude/netz.md",
+    "docs/claude/werkzeuge.md",
+    "scripts/heroes/hd_game.gd",
+    "scripts/heroes/hd_hud.gd",
+    "scripts/net/net_panel.gd",
+    "tools/run_tests.sh",
+    "tools/test_auswahl.py"
+  ],
+  "existing_prs_modified": false,
+  "integration": {
+    "branch": "codex/spielstand-abgleich",
+    "merge_sha": "8bd318ebb45860a3886ddbf4b1e0f187dac57056",
+    "contains_main": true,
+    "contains_full_visual_state": true,
+    "status": "testing",
+    "godot": "4.3.stable.official.77dcf97d8",
+    "renderer": "Forward+ / Vulkan",
+    "old_art_draft": "b14ec56",
+    "old_art_draft_branch": "codex/ui-art-pass-2",
+    "old_art_draft_accepted": false
+  }
+}

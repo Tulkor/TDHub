@@ -27,7 +27,10 @@ func _ready() -> void:
 	g.spawn_queue.clear()
 	check(Sfx.ambience() == "hd_wind", "Bollwerk startet eigenes Ambiente")
 	var atmosphere := g.get_node("Atmosphere") as HdAtmosphere
-	check(atmosphere.fires.size() >= 20 and atmosphere._lamps.size() <= 8, "Viele Feuerstellen mit begrenzten aktiven Lichtern")
+	check(atmosphere.fires.size() >= 20, "Viele Feuerstellen entlang der Stadt und Wege")
+	check(atmosphere._lamps.size() == (5 if Display.quality == Display.LOW else 14), "Aktive Laternen halten das aktuelle Qualitätsbudget ein")
+	var shadows := atmosphere._lamps.filter(func(lamp): return lamp.shadow_enabled).size()
+	check(shadows == (0 if Display.quality == Display.LOW else 6 if Display.quality == Display.HIGH else 3), "Laternen begrenzen echte Schatten je Grafikstufe")
 	for sound in ["wind","fire_loop","bell","steel","stone","chain","swing","bolt","fire","frost","heal","shadow","step"]:
 		var stream := load(HdSoundscape.DIR+sound+".wav") as AudioStreamWAV
 		check(stream != null and stream.get_length() > .05, "Gültiger Audiostream: "+sound)
