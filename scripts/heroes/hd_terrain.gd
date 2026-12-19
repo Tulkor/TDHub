@@ -34,23 +34,9 @@ static func plaza_radius(game) -> float:
 	return float(game.cfg.arena.get("fortress_plaza_radius",14.0))
 
 
-## Dasselbe weltkoordinatenbasierte Pflaster wie auf den Lanes, unter deren Oberfläche und Basalt.
+## Ein gemeinsames weltkoordinatenbasiertes Pflaster für alle Lanes und den Feste-Vorplatz.
 static func fortress_plaza(game, parent: Node3D, paving_material: Material) -> MeshInstance3D:
-	var radius := plaza_radius(game)
-	var disc := CylinderMesh.new()
-	disc.top_radius=radius
-	disc.bottom_radius=radius
-	disc.height=.002
-	disc.radial_segments=128
-	disc.cap_bottom=false
-	var node := MeshInstance3D.new()
-	node.name="FortressLightPaving"
-	node.mesh=disc
-	node.material_override=paving_material
-	node.position=game.fortress_pos+Vector3(0,.003,0)
-	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	return node
+	return preload("res://scripts/heroes/hd_road_paving.gd").build(game, parent, paving_material)
 
 
 static func material(kind: String) -> ShaderMaterial:

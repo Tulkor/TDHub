@@ -4,7 +4,7 @@ extends RefCounted
 ## Zwei MultiMeshes insgesamt; gemeinsame Abschnitte und überdeckte Bordsteine werden ausgespart.
 
 
-static func build(parent: Node3D, roads: Array, width: float, plaza_center := Vector3.ZERO, plaza_radius := 0.0) -> Node3D:
+static func build(parent: Node3D, roads: Array, width: float, plaza_center := Vector3.ZERO, plaza_radius := 0.0, outlines: Array = []) -> Node3D:
 	var root := Node3D.new()
 	root.name = "LanePavingDetails"
 	parent.add_child(root)
@@ -23,20 +23,21 @@ static func build(parent: Node3D, roads: Array, width: float, plaza_center := Ve
 	var curb_seen := {}
 	var arrow_seen := {}
 	for road: HdRoad in roads:
-		for block in floori(road.length/1.8):
-			var distance := (float(block)+.5)*1.8
-			var direction := (road.point(minf(road.length,distance+.4))-road.point(maxf(0,distance-.4))).normalized()
-			var side := Vector3(-direction.z,0,direction.x)
-			for sign_value in [-1.0,1.0]:
-				var at: Vector3 = road.point(distance)+side*float(sign_value)*(width*.5+.13)
-				var key := Vector2i(roundi(at.x*2),roundi(at.z*2))
-				if curb_seen.has(key):continue
-				if plaza_radius>0 and at.distance_to(plaza_center)<plaza_radius+.86:continue
-				if HdExplorationLayout.mouth_distance(at)<1.1:continue
-				if _inside_other_road(at,segments,-1,width*.5+.18,road.id):continue
-				curb_seen[key]=true
-				at.y=.075
-				curbs.append(Transform3D(Basis(Vector3.UP,atan2(direction.x,direction.z))*Basis.from_scale(Vector3(.24,.14,1.72)),at))
+		if outlines.is_empty():
+			for block in floori(road.length/1.8):
+				var distance := (float(block)+.5)*1.8
+				var direction := (road.point(minf(road.length,distance+.4))-road.point(maxf(0,distance-.4))).normalized()
+				var side := Vector3(-direction.z,0,direction.x)
+				for sign_value in [-1.0,1.0]:
+					var at: Vector3 = road.point(distance)+side*float(sign_value)*(width*.5+.13)
+					var key := Vector2i(roundi(at.x*2),roundi(at.z*2))
+					if curb_seen.has(key):continue
+					if plaza_radius>0 and at.distance_to(plaza_center)<plaza_radius+.86:continue
+					if HdExplorationLayout.mouth_distance(at)<1.1:continue
+					if _inside_other_road(at,segments,-1,width*.5+.18,road.id):continue
+					curb_seen[key]=true
+					at.y=.075
+					curbs.append(Transform3D(Basis(Vector3.UP,atan2(direction.x,direction.z))*Basis.from_scale(Vector3(.24,.14,1.72)),at))
 		for arrow in floori(road.length/10.0):
 			var distance := (float(arrow)+.5)*10.0
 			var at := road.point(distance)
@@ -54,7 +55,9 @@ static func build(parent: Node3D, roads: Array, width: float, plaza_center := Ve
 				arrows.append(Transform3D(Basis(Vector3.UP,atan2(delta.x,delta.z))*Basis.from_scale(Vector3(.12,.018,delta.length())),(from+to)*.5))
 	# Derselbe Steinbord um den Vorplatz; echte Lane-Einmündungen bleiben frei.
 	var plaza_curbs := 0
-	if plaza_radius>0:
+	if not outlines.is_empty():
+		plaza_curbs = _outline_curbs(curbs, outlines, plaza_center, plaza_radius)
+	elif plaza_radius>0:
 		var ring_radius := plaza_radius+.13
 		var count := ceili(TAU*ring_radius/1.8)
 		var block_length := TAU*ring_radius/float(count)-.06
@@ -109,3 +112,26 @@ static func _batch(root: Node3D, title: String, transforms: Array[Transform3D], 
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(instance)
+
+
+## Randsteine folgen der tatsächlichen Außenkante der vereinigten Pflasterfläche.
+## Keine separat geschätzten Kreis-/Lane-Aussparungen an Einmündungen.
+static func _outline_curbs(curbs: Array[Transform3D], outlines: Array, center: Vector3, radius: float) -> int:
+	var plaza_count := 0
+	for polygon: PackedVector2Array in outlines:
+		var outer := Geometry2D.offset_polygon(polygon, .13, Geometry2D.JOIN_ROUND)
+		for edge: PackedVector2Array in outer:
+			for i in edge.size():
+				var a := Vector3(edge[i].x, .075, edge[i].y)
+				var b := Vector3(edge[(i + 1) % edge.size()].x, .075, edge[(i + 1) % edge.size()].y)
+				var length := a.distance_to(b)
+				if length < .005: continue
+				var count := maxi(1, ceili(length / 1.8))
+				var size := length / float(count)
+				var basis := Basis(Vector3.UP, atan2(b.x - a.x, b.z - a.z))
+				for k in count:
+					var at := a.lerp(b, (float(k) + .5) / float(count))
+					if HdExplorationLayout.mouth_distance(at) < 1.1: continue
+					curbs.append(Transform3D(basis * Basis.from_scale(Vector3(.24, .14, size - minf(.06, size * .1))), at))
+					if absf(at.distance_to(center) - radius) < .3: plaza_count += 1
+	return plaza_count

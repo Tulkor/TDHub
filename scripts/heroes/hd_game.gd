@@ -386,7 +386,7 @@ func _build_roads() -> void:
 			# Der Bogen steht quer zum Weg von der Feste, man läuft hindurch auf die Scheibe.
 			shrine.rotation.y = atan2(st.x - fortress_pos.x, st.z - fortress_pos.z)
 			_road_root.add_child(shrine)
-	HdRoadDetails.build(_road_root, detailed_roads, rw, fortress_pos, HdTerrain.plaza_radius(self) if str(cfg.arena.get("theme",""))=="cathedral" else 0.0)
+	HdRoadDetails.build(_road_root, detailed_roads, rw, fortress_pos, HdTerrain.plaza_radius(self) if str(cfg.arena.get("theme",""))=="cathedral" else 0.0, get_meta("lane_paving_outlines", []))
 	var service_paths: Array = []
 	for building: HdBuilding in buildings:
 		if building.road != null:
@@ -398,7 +398,7 @@ func _build_roads() -> void:
 		zones.add_stones()
 
 
-func _draw_road(r: HdRoad, on: bool) -> void:
+func _draw_road_surface(r: HdRoad, on: bool) -> void:
 	var rw := float(cfg.arena.road_width)
 	var road_mat: Material = HdCathedral.path_material(on) if str(cfg.arena.get("theme", "")) == "cathedral" else HdDev.mat(Color("8a7356") if on else Color("5d5546"))
 	var paving := SurfaceTool.new()
@@ -427,6 +427,12 @@ func _draw_road(r: HdRoad, on: bool) -> void:
 		surface.mesh=paving.commit()
 		surface.material_override=road_mat
 		_road_root.add_child(surface)
+
+
+func _draw_road(r: HdRoad, on: bool) -> void:
+	var rw := float(cfg.arena.road_width)
+	if str(cfg.arena.get("theme", "")) != "cathedral":
+		_draw_road_surface(r, on)
 	# Spawn-Tor, quer zur Straße; gesperrte Straßen haben einen Balken davor
 	var sp: Vector3 = r.points[0]
 	var sd := r.side(0.0)
