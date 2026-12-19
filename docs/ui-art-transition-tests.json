@@ -1,0 +1,74 @@
+{
+  "code_revision": "75be1f52712a73fb8e08beb24070379d84698e19",
+  "base_branch": "codex/spielstand-abgleich",
+  "base_revision": "e8e04b296e8ce0ce4a44d43d3cc21c6eddee20fc",
+  "scope": "Bollwerk-Hauptkarte: alle acht Lanes, Vorplatz, Stadtpflaster und Geländeübergänge",
+  "headless_high": {
+    "controls": 6,
+    "examples": [],
+    "failures": 0,
+    "height_tolerance_m": 0.0005,
+    "issues": {},
+    "lanes": 8,
+    "quality": 2,
+    "samples": {
+      "city_pieces": 33,
+      "city_samples": 7334,
+      "connected_city_pieces": 33,
+      "edge_samples": 6445,
+      "end_samples": 21,
+      "join_samples": 2027,
+      "lane_samples": 16400,
+      "plaza_samples": 3584
+    },
+    "scope": "Lane/Vorplatz/Gassen; Gelände und Z-Fighting in heroesseams/heroeszfight",
+    "status": "pass"
+  },
+  "gpu_low": {
+    "controls": 6,
+    "examples": [],
+    "failures": 0,
+    "height_tolerance_m": 0.0005,
+    "issues": {},
+    "lanes": 8,
+    "quality": 0,
+    "samples": {
+      "city_pieces": 33,
+      "city_samples": 7334,
+      "connected_city_pieces": 33,
+      "edge_samples": 6445,
+      "end_samples": 21,
+      "join_samples": 2027,
+      "lane_samples": 16400,
+      "plaza_samples": 3584
+    },
+    "scope": "Lane/Vorplatz/Gassen; Gelände und Z-Fighting in heroesseams/heroeszfight",
+    "status": "pass"
+  },
+  "z_fighting": {
+    "controls_passed": true,
+    "findings": [],
+    "sources": 15987,
+    "status": "pass",
+    "triangles": 366813
+  },
+  "terrain_gpu_measurements": [
+    "MESSUNG Übergangskanten=3262 Höhensprünge=0 Normalsprünge=0",
+    "MESSUNG Materialvergleich normal Abweichung=0.00239 Ausreißer=0.08%",
+    "MESSUNG Materialvergleich kontrollfehler Abweichung=0.65675 Ausreißer=100.00%",
+    "MESSUNG Materialvergleich ohne-bewuchs Abweichung=0.00252 Ausreißer=0.13%",
+    "FERTIG Übergangstest, Fehler: 0"
+  ],
+  "regressions": {
+    "heroesplay": 492,
+    "heroesexplore": 1031,
+    "uiheroes": 81,
+    "heroescoop": 24,
+    "staticbatch": 14,
+    "script_check": "pass",
+    "test_selection": "82 Tests / 140 Regeln"
+  },
+  "spatial_samples": 35811,
+  "main_merge_approved": false,
+  "integration_gate": "PR 164 bleibt Entwurf; umfassende Freigabe und Bot-Befund dort offen."
+}

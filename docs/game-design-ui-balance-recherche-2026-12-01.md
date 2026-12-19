@@ -6,6 +6,8 @@ Fortschreibung vom 2. Dezember: B1/B2-Nachmessung und der erste ausführbare B3-
 
 TD Hub besitzt bereits viele der recherchierten Funktionen. Der größte zusätzliche Nutzen liegt in einem spielbaren Einstieg, nachvollziehbaren Entscheidungen und Balance-Messungen, die vollständige Builds einschließlich Unterstützung bewerten. Dieses Dokument bündelt sämtliche Vorschläge aus der Recherche und ordnet sie nach vorhandenem Stand, sinnvoller Erweiterung und überprüfbarem Ergebnis.
 
+**Aktueller Versionshinweis:** Der ursprüngliche Vergleich bleibt historisch. Die korrigierte gemeinsame Basis, ihre Commit-IDs und aktuelle Bilder aller Modi stehen unten unter „Vollständiger Versionsabgleich“. Der anschließende Kartentest dokumentiert die behobenen Bollwerk-Übergänge.
+
 ## Geltungsbereich und geprüfte Stände
 
 Abgrenzung nach Lukas' Rückmeldung: Größere Geschosse und sichtbare Bodentreffer sind bereits fertig und keine offenen Umsetzungsvorschläge. PR 148 bleibt außerhalb dieser Arbeit; die Hinweise zur Effektlesbarkeit unten sind weiterführende Prüfungen.
@@ -320,3 +322,48 @@ Die historischen Balance-Rohdaten bleiben ihrem damaligen Fingerabdruck zugeordn
 [PR #164](https://github.com/Tulkor/TDHub/pull/164) ist ausdrücklich ein Entwurf. Die gezielten Integrationsprüfungen sind grün (Kader 1265, Gegnerrollen 884, Itemeffekte 697, Netzzustand 70, echtes Koop-Paar 24, Bollwerk-UI 81, Hub-UI 139, Netzwerk 26). Der vorhandene Smoke-Test setzte für jedes Geschoss ein Sprite-Sheet voraus; bei sieben vorhandenen prozeduralen Geschossen ist das falsch. Er akzeptiert jetzt deren Geometriepfad, während fehlende Sheets für texturbasierte Geschosse weiterhin Fehler sind. Eigene Effekt-Prüfungen decken den prozeduralen Pfad ab.
 
 Der umfassende Vor-PR-Lauf wurde abgebrochen, weil ein paralleler Lauf die Standardlogs ebenfalls beschrieb. Die folgenden Prüfungen erhalten eigene Logverzeichnisse über `tools/windows.ps1 -Tool tools/kurz.sh -ToolArgs '--name=…,env,LOG_DIR=.godot/<eigener-name>,tools/run_tests.sh,…'`. Es gibt deshalb **noch keine vollständige BEREIT-/Merge-Freigabe**. Ein separat sichtbarer Befund des vollständigen Bollwerk-Stands (`heroes`: Bot weicht in einer Partie keiner Warnfläche aus) muss unabhängig vom visuellen Übergangstest eingeordnet werden; nicht durch Abschwächen der Balance-Prüfung beseitigen.
+
+
+## Bollwerk: Pflaster- und Geländeübergänge auf der gesamten Hauptkarte
+
+Lukas hat die sichtbaren Übergänge am Feste-Vorplatz markiert und eine Prüfung über die ganze Karte beauftragt. Eigener Branch `codex/bollwerk-pflaster-uebergaenge`, aufbauend auf dem Versionsabgleich aus PR #164; kein Eingriff in PR #148 oder Claudes Arbeitsordner. Code-Stand `75be1f5`.
+
+### Ursache und Änderung
+
+Die bisher getrennten Straßenplatten, runden Eckkappen und der Vorplatz lagen auf verschiedenen Höhen und überlagerten sich. `hd_road_paving.gd` bildet daraus eine gemeinsame, triangulierte Fläche auf 0,005 m. Der Randstein-Batch folgt ihrer wirklichen Außenkontur.
+
+Stadtgassen werden in `hd_paving_mesh.gd` in kleinen Zellen exakt auf ihre Kontur geschnitten und von der Lane-Fläche abgezogen. Damit entfallen geratene Delaunay-Lücken und doppelte Flächen. Am Anschluss übernimmt die Gasse die Lane-Höhe und steigt außerhalb weich zum Stadtgelände. Nähe zählt beim Verbinden nicht mehr als Berührung. Frei zulaufende Gassenenden reichen nun ins Lane-Pflaster statt einen Schritt davor zu enden. Das logische Lane-Netz, Bewegung und Kollision bleiben unverändert.
+
+Bilder des endgültigen Stands: [Feste](screens/versions/pflaster-feste.jpg), [Gasseneinmündung](screens/versions/pflaster-gassen.jpg), [ganze Hauptkarte](screens/versions/pflaster-gesamt.jpg).
+
+### Automatische Abnahme
+
+Der neue Test [heroes_paving_test.gd](../tests/heroes_paving_test.gd) untersucht mit einem unabhängigen Dreiecksleser die tatsächlich ausgegebenen Meshes. Er prüft Abdeckung, gemeinsame Höhe/Normale/Material, koplanare Doppelflächen, Gasseneinmündungen, annähernde Gassenenden und die Verbindung aller Stadtpflasterstücke zum Lane-Netz.
+
+| Prüffläche | Prüfpunkte im endgültigen Stand |
+|---|---:|
+| Alle acht Lanes, etwa alle 0,45 m an fünf Querpositionen | 16.400 |
+| Feste-Vorplatz, 28 Ringe mit je 128 Winkelpositionen | 3.584 |
+| Gassen und Stadtplätze | 7.334 |
+| Alle Stadtpflasterränder, etwa alle 0,4 m knapp innerhalb der Kontur | 6.445 |
+| Querprofile an Gasseneinmündungen, 0,1-m-Schritte | 2.027 |
+| Zusätzlich frei auf nahe Lanes zulaufende Gassenenden | 21 |
+| **Summe räumlicher Prüfpunkte** | **35.811** |
+
+Alle 33 entstandenen Stadtpflasterstücke sind verbunden. Sechs Kontrollfälle prüfen eine intakte Fläche sowie absichtliche Lücke, Höhenversatz, Doppelfläche, Materialwechsel und Normalsprung. Abdeckung/Höhe tolerieren höchstens 0,5 mm an Dreiecksrändern; der Test meldet betroffene Koordinaten und Fehlerart.
+
+Ergebnis auf Hoch/headless und Niedrig/nativer GPU: **0 Fehler**. Die vorhandene GPU-Prüfung `heroesseams` meldet an 3.262 offenen Geländekanten keine Höhen-/Normalsprünge; der Materialvergleich besteht mit und ohne Bewuchs, ein rotes Kontrollmaterial fällt zuverlässig durch. `heroeszfight` untersucht 366.813 statische Dreiecke aus 15.987 Quellen in vier Gesamtansichten und neun Kartenkacheln: **0 instabile Pixel**. Absichtliches Z-Fighting und die Abstands-Gegenprobe werden erkannt.
+
+Direkt betroffene Regressionen sind grün: `heroesplay` 492, `heroesexplore` 1031, dazu Skriptprüfung und Testauswahl. Auch Koop 24, Bollwerk-UI 81 und StaticMeshBatch 14 wurden auf dieser Arbeitslinie geprüft. Ein alter Aufruf der entfernten Nähe-Abfrage im Erkundungstest wurde auf echte Konturüberschneidung umgestellt und erneut grün geprüft.
+
+[Maschinenlesbarer Prüfbeleg](ui-art-transition-tests.json) enthält Code-/Basisrevision, Stichproben, Toleranzen und GPU-Ergebnis. Dies ist eine Prüfung der Bollwerk-Hauptkarte mit endlichem Raster und Kontrollen; separate Höhlen/Endgebiete und eine allgemeine Balance-Freigabe sind damit nicht abgenommen.
+
+### Wiederholen
+
+- Headless: `tools/run_tests.sh heroespaving heroesplay heroesexplore` (Godot vorher über den vorhandenen Importablauf bereitstellen).
+- Windows mit getrennten Logs: `tools/windows.ps1 -Godot <exe> -Python <exe> -Tool tools/kurz.sh -ToolArgs '--name=pflaster,env,LOG_DIR=.godot/pflaster-tests,tools/run_tests.sh,heroespaving,heroesplay,heroesexplore'`.
+- Native Kartenprüfung: `tools/render_windows.ps1 -Godot <exe> -Scene res://tests/heroes_paving_test.tscn`, für Niedrig zusätzlich `-OptionsJson '["--niedrig"]'`.
+- Material-/Geländekanten: derselbe Starter mit `-Scene res://tests/heroes_terrain_seams_test.tscn`; Tiefe/Z-Fighting mit `-Scene res://tests/heroes_z_fighting_test.tscn`.
+- Berichte: `.godot/paving-seams-headless-q2.json`, `.godot/paving-seams-gpu-q0.json`, `.godot/z-fighting-report.json`. Alle nativen Prüfungen liefen mit Dummy-Audio auf Bildschirm 2 und No-Focus ab Fenstererzeugung.
+
+Die gezielten Anschlussprüfungen sind abgeschlossen. Die umfassende Freigabe der integrierten Basis bleibt getrennt in PR #164 offen; diese grünen Grafikprüfungen ersetzen sie nicht.

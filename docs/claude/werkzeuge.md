@@ -1,5 +1,7 @@
 # Spezialwerkzeuge (Build, Release, Editoren, Effekte, Modelle, WC3)
 
+- Versionsabgleich: `tools/prs.sh offen` berücksichtigt jetzt alle Altersstufen (`--tage=N` optional); die Git-Refs zeigen ungemergte Stände, keinen verlässlichen GitHub-Offenstatus. Quellen des kombinierten Spielstands stehen in `docs/ui-art-source-versions.json`. Gleichzeitige Tests brauchen eigene Logs: `tools/windows.ps1 ... -Tool tools/kurz.sh -ToolArgs '--name=…,env,LOG_DIR=.godot/<eigener-name>,tools/run_tests.sh,…'`; das normale `.godot/test-logs` kann von parallelen Läufen überschrieben werden.
+
 - B3-Dateiziele (Review PR #156): `--md` muss neu sein und darf nicht auf `.jsonl` enden; exklusives Anlegen schützt auch vor zwischenzeitlich entstandenen Dateien. Für weitere Berichte einen neuen Namen wählen. Der Logordner enthält zusätzlich einen Hash des vollständig aufgelösten Rohdatenpfads, damit gleiche Dateinamen in verschiedenen Zielordnern getrennt bleiben.
 
 - B3-Einzellauf: `b3_lauf.py` erhält Repository-Pfad, Godot, Logziel, Metadaten und Schreibsperre explizit. Der CLI-Starter weist leere/doppelte Listen und identische Rohdaten-/Berichtspfade vor dem Prozessstart ab. Bestehende Pilot-Identitäten bleiben ohne Layoutsuffix; Stufe 2/3 behalten Layout und Platzierung im Protokollschlüssel. Timeout bleibt Abbruchcode 124. CLI- und Timeout-Regressionen liegen in `tests/test_balance_b3.py`.
