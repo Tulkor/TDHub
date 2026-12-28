@@ -34,8 +34,11 @@ Bestattungsinstitut …). Regeln ausführlich: [docs/shopping-maul.md](docs/shop
 
 ## Spielen
 
-**Fertige Version:** Windows-Builds heißen `GemTD_V0_<N>.zip` (aktuell V0.71) und liegen unter
-[Releases](https://github.com/Tulkor/TDHub/releases). Entpacken, `.exe` starten.
+**Fertige Version (Windows 64 Bit):** Die [aktuelle reguläre Version](https://github.com/Tulkor/TDHub/releases/latest)
+und die Windows-Vorschauen liegen unter [Releases](https://github.com/Tulkor/TDHub/releases).
+Für die [Windows-Vorschau v0.81](https://github.com/Tulkor/TDHub/releases/tag/windows-preview-v0.81) die ZIP vollständig
+in einen beschreibbaren Ordner entpacken und `GemTD/GemTD.exe` starten. Den Unterordner `game` neben dem Launcher
+lassen. Bei älteren Versionen gelten die Startanweisungen im jeweiligen Release.
 
 **Aus dem Quellcode:** Godot 4.3 (oder neuer 4.x) öffnen → *Importieren* → `project.godot` → F5.
 
@@ -56,9 +59,12 @@ gemeinsames Feld (Koop), verschiedene Nummern heißt jeder spielt sein eigenes F
 Shopping Maul läuft immer als Koop, jeder in seinem Gebiet. Beim Koop rechnet der erste Spieler der Gruppe,
 die anderen schicken ihm ihre Befehle.
 
-**Verbinden:** Standardmäßig läuft alles über den Relay-Server `schulak.synology.me:24565` (Feld „Server“ in der
-Lobby). Der Host bekommt einen Lobby-Code aus fünf Zeichen, die anderen tippen ihn ein, niemand muss Ports
-freigeben. Wer das Feld leert, verbindet sich direkt über IP (UDP-Port 24565, im LAN oder mit Portfreigabe).
+**Verbinden:** Alle Spieler verwenden dieselbe Spielversion. In der Windows-Vorschau v0.81 ist das Hetzner-Relay
+voreingestellt. Für ältere Builds und den Quellcode-Stand gelten die jeweiligen Versionshinweise; bisher war
+`schulak.synology.me:24565` als Standard im Feld „Server“ der Lobby dokumentiert. Der Host bekommt einen Lobby-Code aus fünf Zeichen,
+die anderen tippen ihn ein, niemand muss bei einer Relay-Verbindung Ports freigeben. Ein eigener Relay-Server
+oder die direkte Verbindung über IP (UDP-Port 24565, im LAN oder mit Portfreigabe) ist weiterhin möglich.
+Im bisherigen Quellcode-Stand wird der Direktmodus durch Leeren des Server-Felds gewählt.
 Einen eigenen Relay aufsetzen (Docker, Synology): [tools/relay/README.md](tools/relay/README.md).
 
 ## Editoren und Daten
